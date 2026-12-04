@@ -413,3 +413,43 @@ export function lanternGround() { return mk(10, 14, p => { p.rect(1, 3, 8, 9, '#
 export function butterfly(c = '#ffd23f', open = true) {
   return mk(7, 6, p => { if (open) { p.rect(0, 0, 3, 3, c); p.rect(4, 0, 3, 3, c); p.rect(1, 3, 2, 2, c); p.rect(4, 3, 2, 2, c); p.rect(3, 1, 1, 4, '#3a2418'); } else { p.rect(2, 0, 3, 5, c); p.rect(3, 0, 1, 5, '#3a2418'); } }, { bevel: false, outline: 0, ax: 3, ay: 3 });
 }
+
+/* ---- 정원 꾸미기 가구 (코인으로 구매) ---- */
+export function fenceFlower() {
+  const W = 30, H = 20;
+  return mk(W, H, p => {
+    p.rect(2, 4, 3, 14, '#e9d7b0'); p.rect(14, 4, 3, 14, '#e9d7b0'); p.rect(26, 4, 3, 14, '#e9d7b0');
+    p.rect(1, 8, 28, 3, '#f6ead0'); p.rect(1, 13, 28, 3, '#f6ead0');
+    [[4, 3, '#ff7fa6'], [10, 6, '#ffd23f'], [16, 3, '#b99cf5'], [22, 6, '#ff9bbd'], [27, 3, '#fff']].forEach(([x, y, c]) => { p.rect(x, y + 2, 1, 3, '#3f8f3a'); p.disc(x, y, 2, c); p.set(x, y, '#fff3b0'); });
+  }, { ay: H - 2 });
+}
+export function streetLamp() {
+  const W = 14, H = 40;
+  return mk(W, H, p => {
+    p.rect(6, 12, 2, 26, '#3a3744'); p.rect(4, 36, 6, 3, '#4b4757'); p.rect(3, 4, 8, 9, '#fff0a8'); p.rect(4, 5, 6, 7, '#ffe27a');
+    p.poly([[2, 4], [12, 4], [10, 0], [4, 0]], '#3a3744'); p.rect(5, 6, 2, 3, '#fffbe0');
+  }, { ay: H - 2 });
+}
+export function tableWood() {
+  const W = 30, H = 24;
+  return mk(W, H, p => {
+    p.rect(2, 6, 26, 5, '#c98a52'); p.rect(2, 6, 26, 1, '#e8b078'); p.rect(3, 11, 24, 2, '#a8683a');
+    p.rect(4, 13, 3, 9, '#a8683a'); p.rect(23, 13, 3, 9, '#a8683a');
+    p.rect(12, 2, 6, 4, '#fff7df'); p.disc(15, 2, 2.2, '#ff9bbd'); p.set(15, 2, '#fff3b0');
+  }, { ay: H - 2 });
+}
+export function rug() {
+  const W = 32, H = 16;
+  return mk(W, H, p => {
+    p.ell(16, 8, 15.5, 7, '#e8836a'); p.ell(16, 8, 13, 5.5, '#f7c9a0'); p.ell(16, 8, 9.5, 3.8, '#b99cf5'); p.ell(16, 8, 5, 2, '#fff3d0');
+    for (let x = 3; x < 30; x += 4) p.set(x, 8, '#e8836a');
+  }, { bevel: false, ay: H - 2 });
+}
+export function flowerBasket() {
+  const W = 18, H = 20;
+  return mk(W, H, p => {
+    p.line(3, 9, 9, 2, '#b07a40'); p.line(15, 9, 9, 2, '#b07a40');
+    [[5, 7, '#ff7fa6'], [9, 5, '#ffd23f'], [13, 7, '#b99cf5'], [7, 9, '#fff']].forEach(([x, y, c]) => { p.disc(x, y, 2.3, c); p.set(x, y, '#fff3b0'); });
+    p.poly([[2, 11], [16, 11], [14, 18], [4, 18]], '#d9a860'); p.rect(2, 11, 14, 2, '#eac07a'); for (let x = 4; x < 15; x += 3) p.rect(x, 13, 1, 5, '#b07a40');
+  }, { ay: H - 2 });
+}

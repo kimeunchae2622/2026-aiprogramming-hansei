@@ -20,6 +20,11 @@ const FURN = {
   cushion: { name: '반려동물 방석', price: 40, w: 1, spr: () => P.cushion(), col: null, desc: '반려동물이 이 위에서 쉬어요' },
   pot: { name: '꽃 화분', price: 30, w: 1, spr: () => P.pot(7), col: [-5, -4, 5, 0], desc: '정원이 화사해져요' },
   bench: { name: '나무 벤치', price: 60, w: 2, spr: () => P.bench(), col: [-13, -6, 13, 0], desc: '앉아서 쉬는 자리' },
+  fence: { name: '꽃 울타리', price: 45, w: 2, spr: () => P.fenceFlower(), col: [-14, -4, 14, 0], desc: '꽃이 핀 낮은 울타리' },
+  lamp: { name: '작은 가로등', price: 90, w: 1, spr: () => P.streetLamp(), col: [-3, -3, 3, 0], desc: '밤에 따뜻하게 빛나요', glow: true },
+  table: { name: '나무 탁자', price: 80, w: 2, spr: () => P.tableWood(), col: [-13, -6, 13, 0], desc: '꽃이 놓인 탁자' },
+  rug: { name: '러그', price: 55, w: 2, spr: () => P.rug(), col: null, flat: true, desc: '밟고 지나갈 수 있어요' },
+  basket: { name: '꽃바구니', price: 25, w: 1, spr: () => P.flowerBasket(), col: [-4, -3, 4, 0], desc: '귀여운 꽃바구니' },
 };
 const SAVE_ID = 'village';
 // 물고기: tier 0 일반(65%) 1 보통(25%) 2 희귀(9%) 3 전설(1%)
@@ -590,6 +595,28 @@ function openFarm() {
   draw(); modal('농장 안내판', body);
 }
 /* ---- 가구 놓기 ---- */
+// 놓으면 걸어갈 수 있는 곳이 크게 줄어드는지(길이 막히는지) 검사한다. 같은 자리·같은 상태면 결과를 재사용한다.
+function reachCount(extra) {
+  const W = 96, H = 64, seen = new Uint8Array(W * H), cols = extra ? [...G.furnCols, extra] : G.furnCols;
+  const free = (tx, ty) => {
+    if (tx < 2 || ty < 2 || tx >= W - 2 || ty >= H - 2 || G.world.solid[ty * W + tx]) return false;
+    const cx = tx * TS + 8, cy = ty * TS + 12;
+    if (!boxFree(G.world, cx, cy, 5, 5)) return false;
+    for (const c of cols) if (cx + 5 > c.x0 && cx - 5 < c.x1 && cy > c.y0 && cy - 5 < c.y1) return false;
+    return true;
+  };
+  const q = [Math.floor(G.player.x / TS) + Math.floor(G.player.y / TS) * W]; seen[q[0]] = 1; let n = 0;
+  while (q.length) { const i = q.pop(), tx = i % W, ty = (i / W) | 0; n++; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = tx + dx, ny = ty + dy, j = ny * W + nx; if (nx >= 0 && ny >= 0 && nx < W && ny < H && !seen[j] && free(nx, ny)) { seen[j] = 1; q.push(j); } } }
+  return n;
+}
+let pathKey = '', pathBlock = false;
+function blocksPath(tx, ty, def) {
+  const key = `${G.sel}|${tx},${ty}|${G.furnCols.length}|${Math.floor(G.player.x / TS)},${Math.floor(G.player.y / TS)}`;
+  if (key === pathKey) return pathBlock;
+  const cx = (tx + def.w / 2) * TS, cy = (ty + 1) * TS - 2, extra = { x0: cx + def.col[0], y0: cy + def.col[1], x1: cx + def.col[2], y1: cy + def.col[3] };
+  const before = reachCount(null), after = reachCount(extra);
+  pathKey = key; return (pathBlock = before - after > def.w * 3 + 2);
+}
 function ghost() {
   const def = FURN[G.sel], pl = G.player;
   const dx = { left: -1, right: 1, up: 0, down: 0 }[pl.dir], dy = { left: 0, right: 0, up: -1, down: 1 }[pl.dir];
@@ -600,6 +627,7 @@ function ghost() {
   if (ok) for (let x = tx; x < tx + def.w && ok; x++) if (G.world.solid[ty * 96 + x]) ok = false;
   if (ok) for (const c of G.world.cols) if (rect.x1 > c.x0 && rect.x0 < c.x1 && rect.y1 > c.y0 + 2 && rect.y0 < c.y1 - 2) { ok = false; break; }
   if (ok) for (const f of G.save.placed) { const w = FURN[f.type].w; if (tx < f.tx + w && tx + def.w > f.tx && ty === f.ty) { ok = false; break; } }
+  if (ok && def.col && blocksPath(tx, ty, def)) ok = false;
   if (ok) for (const s of G.world.spots) if (s.x > rect.x0 - 6 && s.x < rect.x1 + 6 && s.y > rect.y0 && s.y < rect.y1 + 8) { ok = false; break; }
   return { tx, ty, ok, w: def.w };
 }
@@ -609,7 +637,7 @@ async function placeFurn(type, g) {
   rebuildFurnCols(); G.dirty = true; burst('spark', (g.tx + g.w / 2) * TS, (g.ty + 1) * TS - 4, 4); await persist();
 }
 async function pickFurn(f) {
-  G.save.placed = G.save.placed.filter(x => x.uid !== f.uid); G.save.owned[f.type]++;
+  G.save.placed = G.save.placed.filter(x => x.uid !== f.uid); G.save.owned[f.type]++; G.sel = f.type; G.hotKey = ''; toast('원하는 곳에서 다시 놓아 옮길 수 있어요');
   rebuildFurnCols(); G.dirty = true; await persist();
 }
 
@@ -645,7 +673,7 @@ function render() {
   for (const o of world.objects) { const sp = o.spr; if (o.x + sp.w < cx - 8 || o.x - sp.w > cx + vw + 8 || o.y - sp.h > cy + vh + 8 || o.y + 8 < cy) continue; const hide = (o.kind === 'tree' || o.kind === 'house' || o.kind === 'shop' || o.kind === 'mine' || o.kind === 'windmill') && G.player.y < o.y && G.player.y > o.y - sp.h * .9 && Math.abs(G.player.x - o.x) < sp.w * .46; // 뒤에 서면 반투명
     list.push({ sy: o.sy, f: () => { const frame = o.frames ? o.frames[((Math.floor(G.t * 2) % o.frames.length) + o.frames.length) % o.frames.length] : sp; if (hide) g.globalAlpha = .5; drawSpr(g, frame, o.x, o.y); g.globalAlpha = 1; } }); }
   for (const s of world.spots) { if (s.x < cx - 20 || s.x > cx + vw + 20 || s.y < cy - 10 || s.y > cy + vh + 30) continue; const act = spotActive(s), spr = act ? s.sprites.full : s.sprites.empty; list.push({ sy: s.y, f: () => { drawSpr(g, spr, s.x, s.y); if (act) { const a = (Math.sin(G.t * 3 + s.x) + 1) / 2; if (a > .5) drawSpr(g, sparkSpr(), s.x + 8, s.y - 18 - a * 2); } } }); }
-  for (const f of G.save.placed) { const def = FURN[f.type], spr = def.spr(), x = (f.tx + def.w / 2) * TS, y = (f.ty + 1) * TS - 2; list.push({ sy: y, f: () => drawSpr(g, f.type === 'bench' ? spr : spr, x, y) }); }
+  for (const f of G.save.placed) { const def = FURN[f.type], spr = def.spr(), x = (f.tx + def.w / 2) * TS, y = (f.ty + 1) * TS - 2; list.push({ sy: def.flat ? f.ty * TS - 1 : y, f: () => drawSpr(g, spr, x, y) }); }
   const pl = G.player;
   list.push({ sy: pl.y, f: () => { const fr = pl.moving ? [1, 0, 2, 0][Math.floor(pl.t / .13) % 4] : 0; const br = pl.moving ? 0 : (Math.sin(G.t * 2.3) > .55 ? -1 : 0); shadow(g, pl.x, pl.y, 8); drawSpr(g, playerFrame(pl.dir, fr, G.save.look), pl.x, pl.y + br, CHAR_SCALE, pl.dir === 'right'); } });
   for (const pet of G.pets) list.push({ sy: pet.y, f: () => { const pose = pet.state === 'rest' ? 'rest' : pet.state === 'happy' ? 'happy' : pet.moving ? (Math.floor(pet.anim / .18) % 2 ? 'walk1' : 'walk2') : 'stand'; const d = pet.state === 'rest' ? (pet.dir === 'right' ? 'right' : 'left') : pet.dir; shadow(g, pet.x, pet.y, pet.state === 'rest' ? 10 : 8); const bounce = pet.state === 'happy' ? -Math.abs(Math.sin(pet.anim * 9)) * 3 : (!pet.moving && pet.state !== 'rest' && Math.sin(G.t * 2.6 + pet.speed) > .5 ? -1 : 0); drawSpr(g, petFrame(pet.look, d, pose), pet.x, pet.y + bounce, CHAR_SCALE, d === 'right'); } });
@@ -672,7 +700,8 @@ function render() {
     g.fillStyle = `rgba(16,24,70,${.5 * night})`; g.fillRect(0, 0, G.cv.width, G.cv.height);
     g.setTransform(sc, 0, 0, sc, -ox, -oy);
     g.globalCompositeOperation = 'lighter';
-    for (const l of [...world.lamps, ...world.glows]) { if (l.x < cx - 60 || l.x > cx + vw + 60 || l.y < cy - 60 || l.y > cy + vh + 60) continue; const gr = g.createRadialGradient(l.x, l.y, 0, l.x, l.y, l.r); gr.addColorStop(0, `rgba(255,205,110,${.55 * night})`); gr.addColorStop(1, 'rgba(255,205,110,0)'); g.fillStyle = gr; g.fillRect(l.x - l.r, l.y - l.r, l.r * 2, l.r * 2); }
+    const placedGlows = G.save.placed.filter(f => FURN[f.type].glow).map(f => ({ x: (f.tx + .5) * TS, y: (f.ty + 1) * TS - 30, r: 30 }));
+    for (const l of [...world.lamps, ...world.glows, ...placedGlows]) { if (l.x < cx - 60 || l.x > cx + vw + 60 || l.y < cy - 60 || l.y > cy + vh + 60) continue; const gr = g.createRadialGradient(l.x, l.y, 0, l.x, l.y, l.r); gr.addColorStop(0, `rgba(255,205,110,${.55 * night})`); gr.addColorStop(1, 'rgba(255,205,110,0)'); g.fillStyle = gr; g.fillRect(l.x - l.r, l.y - l.r, l.r * 2, l.r * 2); }
     g.globalCompositeOperation = 'source-over';
   } else if (new Date().getHours() === 17) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgba(255,150,70,.1)'; g.fillRect(0, 0, G.cv.width, G.cv.height); }
   // 떠오르는 글자 (DOM 대신 캔버스 위에 또렷하게)
@@ -825,7 +854,7 @@ function paintHud() {
   G.starBar.style.width = Math.round(done / G.world.spots.length * 100) + '%'; // 오늘 채집 진행
   G.coinEl.textContent = wallet().toLocaleString('ko-KR');
   // 핫바
-  const slots = [['basket', '바구니', null, null], ...Object.keys(ITEMS).map(k => [k, ITEMS[k].name, G.save.bag[k], itemIconURL(k)]), ...Object.keys(FURN).map(k => [k, FURN[k].name, G.save.owned[k], furnIcon(k)]), ['seed', curSeed() ? CROPS[curSeed()].name + ' 씨앗' : '씨앗', curSeed() ? G.save.farm.seeds[curSeed()] : 0, curSeed() ? cropIcon(curSeed()) : iconURL(new Pix(1, 1).done(), 1)]];
+  const slots = [['basket', '바구니', null, null], ...Object.keys(ITEMS).map(k => [k, ITEMS[k].name, G.save.bag[k], itemIconURL(k)]), ...Object.keys(FURN).filter(k => G.save.owned[k] > 0 || G.sel === k).map(k => [k, FURN[k].name, G.save.owned[k], furnIcon(k)]), ['seed', curSeed() ? CROPS[curSeed()].name + ' 씨앗' : '씨앗', curSeed() ? G.save.farm.seeds[curSeed()] : 0, curSeed() ? cropIcon(curSeed()) : iconURL(new Pix(1, 1).done(), 1)]];
   const key = JSON.stringify(slots.map(s => [s[0], s[2]])) + G.sel + curSeed();
   if (G.hotKey === key) return;
   G.hotKey = key;
