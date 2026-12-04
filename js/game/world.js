@@ -282,7 +282,7 @@ export function buildWorld() {
   /* 9) 숲, 광산, 호수, 농장 */
   add(P.mineEntrance(), 80.5, 10, { col: [-44, -26, 44, 0], kind: 'mine' });
   add(P.minecart(), 86.5, 11.2, { col: [-14, -8, 14, 0] });
-  world.interacts.push({ id: 'mine', kind: 'wip', x: T(80.5), y: T(11.4), r: 34, label: '광산 입구', text: '광산은 준비 중이에요. 다음 업데이트에서 열려요!' });
+  world.interacts.push({ id: 'mine', kind: 'mine', x: T(80.5), y: T(11.6), r: 36, label: '광산 들어가기' });
   add(P.signPost(), 76, 12.6, { col: [-5, -4, 5, 0] });
   world.interacts.push({ id: 'pier', kind: 'fish', x: T(78.2), y: T(40), r: 30, label: '낚시하기' });
   add(P.signPost(), 76.8, 38.6, { col: [-5, -4, 5, 0] }); add(P.lamp(), 79, 38.4, { col: [-3, -4, 3, 0], kind: 'lamp' }); world.lamps.push({ x: T(79), y: T(38.4) - 30, r: 46 });

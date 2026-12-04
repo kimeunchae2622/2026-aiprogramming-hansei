@@ -15,7 +15,7 @@ const TRACKS = {
     melody: parse(['74:2 77:1 76:1', '72:2 76:2', '74:1.5 70:.5 74:2', '73:3 0:1', '69:1 74:1 77:2', '79:1 77:1 76:2', '74:2 70:1 72:1', '74:3 0:1']) },
   lake: { bpm: 66, mel: 'piano', comp: 'guitar', perc: null, strings: true, amb: 'lake', bass: [[41, 'maj'], [38, 'min'], [34, 'maj'], [36, 'maj'], [41, 'maj'], [38, 'min'], [34, 'maj'], [36, 'sus']],
     melody: parse(['81:2 77:1 79:1', '74:3 72:1', '77:1.5 79:.5 82:2', '79:2 76:1 72:1', '81:1 84:1 81:1 77:1', '74:2 77:2', '82:1.5 81:.5 79:1 77:1', '77:3 0:1']) },
-  mine: { bpm: 56, mel: 'marimba', comp: 'harp', perc: null, strings: true, bass: [[33, 'min'], [29, 'maj'], [26, 'min'], [28, 'maj'], [33, 'min'], [29, 'maj'], [26, 'min'], [28, 'sus']],
+  mine: { bpm: 56, mel: 'marimba', comp: 'harp', perc: null, strings: true, amb: 'cave', bass: [[33, 'min'], [29, 'maj'], [26, 'min'], [28, 'maj'], [33, 'min'], [29, 'maj'], [26, 'min'], [28, 'sus']],
     melody: parse(['81:1 0:3', '76:1.5 0:2.5', '79:1 77:1 0:2', '76:2 0:2', '72:1 76:1 0:2', '74:1.5 0:2.5', '77:1 76:1 72:1 0:1', '69:3 0:1']) },
   farm: { bpm: 112, mel: 'marimba', comp: 'strum', perc: 'wood', strings: false, bass: [[43, 'maj'], [48, 'maj'], [43, 'maj'], [50, 'maj'], [43, 'maj'], [48, 'maj'], [50, 'maj'], [43, 'maj']],
     melody: parse(['83:.5 86:.5 83:.5 79:.5 83:1 86:1', '84:.5 88:.5 84:.5 79:.5 84:2', '83:.5 86:.5 83:.5 79:.5 83:1 79:1', '81:.5 83:.5 86:.5 83:.5 81:2', '79:.5 83:.5 86:.5 91:.5 90:1 86:1', '88:.5 84:.5 79:.5 84:.5 88:2', '86:.5 83:.5 79:.5 83:.5 86:1 90:1', '91:2 0:2']) },
@@ -112,6 +112,7 @@ function strings(m, t, dur, v, out) { const to = lp(out, 900); [-7, 7].forEach(d
 function shaker(t, v, out) { const n = ctx.createBufferSource(); n.buffer = noiseBuf; const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 6500; const g = ctx.createGain(); env(g, t, .004, v * .1, .01, .03); n.connect(hp); hp.connect(g); g.connect(out); n.start(t, Math.random(), .15); }
 function wood(t, v, out) { osc('sine', 900, t, .04, out, v * .22, .001, .018); osc('sine', 1350, t, .03, out, v * .1, .001, .012); }
 function bird(t, out, o) { const f0 = 2400 + rnd(o) * 1200, a = ctx.createOscillator(), g = ctx.createGain(); a.type = 'sine'; a.frequency.setValueAtTime(f0, t); a.frequency.exponentialRampToValueAtTime(f0 * 1.35, t + .09); a.frequency.exponentialRampToValueAtTime(f0 * .95, t + .18); env(g, t, .02, .035, .06, .05); a.connect(g); g.connect(out); a.start(t); a.stop(t + .5); }
+function drip(t, out, o) { const f = 1300 + rnd(o) * 900, a = ctx.createOscillator(), g = ctx.createGain(); a.type = 'sine'; a.frequency.setValueAtTime(f * 1.5, t); a.frequency.exponentialRampToValueAtTime(f, t + .06); env(g, t, .004, .07, .02, .09); a.connect(g); g.connect(out); a.start(t); a.stop(t + .6); }
 function wind(t, dur, out, hz) { const n = ctx.createBufferSource(); n.buffer = noiseBuf; n.loop = true; const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = hz; bp.Q.value = .6; const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.02, t + dur * .5); g.gain.linearRampToValueAtTime(0, t + dur); n.connect(bp); bp.connect(g); g.connect(out); n.start(t); n.stop(t + dur + .1); }
 
 // 한 마디씩 앞서 예약한다(화면이 멈춰도 끊기지 않게, 0.4초 앞까지 보고 다음 마디를 채운다)
@@ -136,6 +137,7 @@ function playBar(c, t0) {
   // 자연 소리
   if (T.amb === 'forest') { wind(t0, beat * 4, out, 700); if (rnd(c) < .6) bird(t0 + rnd(c) * beat * 3, out, c); if (rnd(c) < .3) bird(t0 + rnd(c) * beat * 3, out, c); }
   if (T.amb === 'lake') wind(t0, beat * 4, out, 380);
+  if (T.amb === 'cave') { wind(t0, beat * 4, out, 240); if (rnd(c) < .75) drip(t0 + rnd(c) * beat * 3.5, out, c); if (rnd(c) < .4) drip(t0 + rnd(c) * beat * 3.5, out, c); }
   c.next = t0 + beat * 4; c.bar++;
 }
 
@@ -143,7 +145,7 @@ function playBar(c, t0) {
 const SFX = {
   tap: [[84, 0, .07]], coin: [[88, 0, .08], [95, .07, .16]], water: [[72, 0, .05], [76, .05, .05], [79, .1, .08]],
   till: [[52, 0, .09], [48, .06, .1]], sow: [[76, 0, .06], [72, .06, .08]], harvest: [[79, 0, .08], [84, .08, .08], [91, .16, .18]],
-  fish: [[91, 0, .08], [96, .09, .2]], ok: [[79, 0, .08], [86, .09, .16]],
+  fish: [[91, 0, .08], [96, .09, .2]], pick: [[100, 0, .035], [88, .012, .09]], mined: [[79, 0, .08], [86, .08, .08], [91, .16, .2]], ok: [[79, 0, .08], [86, .09, .16]],
 };
 export function sfx(name) {
   if (!ctx || !S.sfx || !SFX[name]) return; const t0 = ctx.currentTime + .01;

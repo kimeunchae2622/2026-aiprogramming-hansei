@@ -49,5 +49,6 @@ export function buildInterior() {
   world.pathMask = new Uint8Array(WW * WH);
   world.objects.sort((a, b) => a.sy - b.sy);
   world.spawn = { x: DOOR_IN.x, y: DOOR_IN.y };
+  world.roomPx = ROOM_PX;
   return world;
 }
