@@ -30,14 +30,16 @@ export const LOOKS = {
   style: { short: { name: '짧은 머리' }, long: { name: '긴 머리' }, tied: { name: '묶은 머리' } },
   hair: { black: { name: '검정', hair: '#3b3340', hairD: '#241d29', hairL: '#6a5d78' }, brown: { name: '갈색', hair: '#8c5232', hairD: '#5f3520', hairL: '#b87a4a' }, lightbrown: { name: '밝은 갈색', hair: '#b98350', hairD: '#8a5a30', hairL: '#dcae7c' }, blonde: { name: '금발', hair: '#d9a441', hairD: '#a8751f', hairL: '#f2cd7a' } },
   skin: { fair: { name: '하얀', skin: '#ffe9d6', skinD: '#f1c9aa' }, light: { name: '밝은', skin: '#ffe1c2', skinD: '#efb994' }, tan: { name: '구릿빛', skin: '#e8b88a', skinD: '#c98f62' }, deep: { name: '짙은', skin: '#b9774f', skinD: '#965a37' } },
+  outfit: { basic: { name: '기본 원피스' }, starry: { name: '별빛 드레스', pal: { dress: '#2f3b7a', dressD: '#1f2858', dressL: '#4a5ba8', white: '#ffe9a8', whiteD: '#e0c070' } }, sakura: { name: '벚꽃 원피스', pal: { dress: '#ffc2d6', dressD: '#e996b3', dressL: '#ffdce8', white: '#ffffff', whiteD: '#f3dfe8' } }, farmer: { name: '농부 작업복', pal: { dress: '#4d78b8', dressD: '#335a94', dressL: '#6f98d4', white: '#f1e2c0', whiteD: '#d8c49a' } } },
+  head: { straw: { name: '밀짚모자' }, none: { name: '모자 없음' }, beret: { name: '베레모' }, wreath: { name: '꽃 화관' } },
   glasses: { none: { name: '없음' }, round: { name: '둥근 안경' }, horn: { name: '뿔테 안경' } },
   gcolor: { black: { name: '검정', gl: '#2b2733' }, gray: { name: '회색', gl: '#8d939c' }, brown: { name: '갈색', gl: '#7a4a2b' } },
   dress: { pink: { name: '분홍', dress: '#e65b73', dressD: '#b9405a', dressL: '#f78ca1' }, blue: { name: '파랑', dress: '#4f8fe0', dressD: '#346cb8', dressL: '#86b6f2' }, green: { name: '초록', dress: '#4fae6a', dressD: '#358a4e', dressL: '#85d09b' }, yellow: { name: '노랑', dress: '#f0b429', dressD: '#c4881a', dressL: '#f8d36a' } },
 };
-export const DEFAULT_LOOK = { style: 'long', hair: 'brown', skin: 'light', glasses: 'none', gcolor: 'black', dress: 'pink' };
+export const DEFAULT_LOOK = { style: 'long', hair: 'brown', skin: 'light', glasses: 'none', gcolor: 'black', dress: 'pink', outfit: 'basic', head: 'straw' };
 export const normLook = l => { const o = { ...DEFAULT_LOOK }; for (const k of Object.keys(DEFAULT_LOOK)) if (l && LOOKS[k] && LOOKS[k][l[k]]) o[k] = l[k]; return o; };
 const lookKey = l => { const n = normLook(l); return Object.keys(DEFAULT_LOOK).map(k => n[k]).join('-'); };
-const palette = l => { const n = normLook(l); return { ...BASE, ...LOOKS.hair[n.hair], ...LOOKS.dress[n.dress], ...LOOKS.skin[n.skin], gl: LOOKS.gcolor[n.gcolor].gl }; };
+const palette = l => { const n = normLook(l); return { ...BASE, ...LOOKS.hair[n.hair], ...LOOKS.dress[n.dress], ...(LOOKS.outfit[n.outfit].pal || {}), ...LOOKS.skin[n.skin], gl: LOOKS.gcolor[n.gcolor].gl }; };
 function glassesFront(p, kind, y0) {
   if (kind === 'none') return; const g = C.gl;
   for (const x of [20, 32]) { if (kind === 'round') { p.disc(x, 34 + y0, 5.4, g); p.disc(x, 34 + y0, 3.9, C.skin); } else { p.rect(x - 5.5, 30 + y0, 11, 8, g); p.rect(x - 4, 31.5 + y0, 8, 5, C.skin); } }
@@ -53,7 +55,17 @@ function hairWaves(p, x0, x1, y, count, color) { // 머리끝 물결
   for (let i = 0; i < count; i++) p.disc(x0 + (x1 - x0) * i / (count - 1), y + (i % 2) * 2, 3.2, color);
 }
 
+let HEAD = 'straw';
+// 모자·머리 장식이 아닌 것은 코인으로 사야 한다 (값은 한곳에 모아 둔다)
+export const LOOK_PRICES = { 'outfit:starry': 300, 'outfit:sakura': 300, 'outfit:farmer': 400, 'head:beret': 150, 'head:wreath': 200, 'acc:ribbon': 80, 'acc:scarf': 120 };
 function hatBlock(p, cx, cy, tilt = 0, side = false) {
+  if (HEAD === 'none') return;
+  if (HEAD === 'beret') { p.ell(cx + (side ? -2 : 1), cy - 2, 17, 7.5, '#a8344f'); p.ell(cx + (side ? -4 : -1), cy - 4, 11, 4, '#d9607a'); p.rect(cx - 2, cy - 10, 3, 3, '#7a1f33'); p.rect(cx - 15, cy + 2, 30, 2, '#7a1f33'); return; }
+  if (HEAD === 'wreath') {
+    const cols = ['#ff7fa6', '#fff', '#ffd23f', '#b99cf5', '#ff9bbd', '#fff'];
+    for (let i = 0; i < 9; i++) { const a = Math.PI * (1 + i / 8), x = cx + Math.cos(a) * 14, y = cy + 5 + Math.sin(a) * 6.5; p.disc(x, y + 1, 2.1, '#4fa845'); p.disc(x, y - 1, 2.6, cols[i % 6]); p.set(x, y - 1, '#ffe27a'); }
+    return;
+  }
   // 챙
   p.ell(cx, cy + 2.4, 23, 7, C.hatD);
   p.ell(cx, cy, 23, 7, C.hat);
@@ -86,7 +98,7 @@ function flowersAt(p, x, y) {
 
 function player(dir, frame, look) {
   C = palette(look);
-  const { style: hs, glasses: gl } = normLook(look);
+  const { style: hs, glasses: gl, head } = normLook(look); HEAD = head;
   const p = new Pix(P_W, P_H);
   const walk = frame === 1 || frame === 2;
   const bob = walk ? -1 : 0;
@@ -143,7 +155,7 @@ function player(dir, frame, look) {
     const sl = hs === 'long' ? 22 : hs === 'tied' ? 11 : 9; p.rect(11, 25 + y0, 4, sl, C.hair); p.rect(37, 25 + y0, 4, sl, C.hair);
     for (const [x1, y1, x2, y2] of [[16, 23, 14, 34], [23, 22, 21, 30], [34, 23, 36, 33], ...(hs === 'long' ? [[13, 36, 13, 46], [39, 36, 39, 46]] : [])]) p.line(x1, y1 + y0, x2, y2 + y0, C.hairL);
     hatBlock(p, 26, 19 + y0);
-    bowAt(p, 12, 18 + y0, .8); flowersAt(p, 10, 12 + y0);
+    if (HEAD === 'straw') { bowAt(p, 12, 18 + y0, .8); flowersAt(p, 10, 12 + y0); }
   } else if (dir === 'up') {
     if (hs === 'long') { p.ell(26, 38 + y0, 17, 19, C.hair); hairWaves(p, 11, 41, 55 + y0, 6, C.hair); for (const [x1, y1, x2, y2] of [[18, 30, 17, 52], [26, 28, 26, 54], [34, 30, 35, 52]]) p.line(x1, y1 + y0, x2, y2 + y0, C.hairL); } else { p.ell(26, 31 + y0, 16, 12, C.hair); if (hs === 'tied') { p.ell(12, 44 + y0, 4.4, 9, C.hair); p.ell(40, 44 + y0, 4.4, 9, C.hair); p.disc(12, 35 + y0, 2.4, C.rib); p.disc(40, 35 + y0, 2.4, C.rib); } }
     boots();
@@ -153,7 +165,7 @@ function player(dir, frame, look) {
     for (const [x, a] of [[12, arm[1]], [40, arm[0]]]) { p.ell(x, 43 + y0, 6, 5.4, C.white); p.ell(x, 45 + y0, 5.4, 3, C.whiteD); p.rect(x - 2, 47 + y0, 4, 6 + a, C.skin); p.disc(x, 54 + y0 + a, 2.6, C.skin); }
     p.ell(26, 27 + y0, 14, 11, C.hair);
     hatBlock(p, 26, 19 + y0);
-    bowAt(p, 26, 22 + y0, 1.5); flowersAt(p, 40, 12 + y0);
+    if (HEAD === 'straw') { bowAt(p, 26, 22 + y0, 1.5); flowersAt(p, 40, 12 + y0); }
   } else { // left
     p.ell(32, 30 + y0, 11, 11, C.hair);
     if (hs === 'long') { p.ell(34, 38 + y0, 8.5, 17, C.hair); hairWaves(p, 27, 40, 52 + y0, 4, C.hair); p.line(33, 30 + y0, 35, 50 + y0, C.hairL); } else if (hs === 'tied') { p.ell(40, 40 + y0, 4.6, 9, C.hair); p.disc(39, 32 + y0, 2.4, C.rib); }
@@ -176,7 +188,7 @@ function player(dir, frame, look) {
     p.ell(27, 25 + y0, 13, 7, C.hair); p.poly([[14, 26 + y0], [20, 32 + y0], [26, 26 + y0]], C.hair); p.rect(28, 25 + y0, 8, 16, C.hair);
     p.line(20, 23 + y0, 18, 30 + y0, C.hairL);
     hatBlock(p, 26, 19 + y0, 0, true);
-    bowAt(p, 42, 20 + y0, .9); flowersAt(p, 12, 13 + y0);
+    if (HEAD === 'straw') { bowAt(p, 42, 20 + y0, .9); flowersAt(p, 12, 13 + y0); }
   }
   p.bevel(.14, .2).outline(.58);
   C = BASE;

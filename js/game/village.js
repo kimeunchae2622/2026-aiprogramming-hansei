@@ -5,7 +5,7 @@ import { Pix, iconURL, rng } from './pixel.js';
 import * as P from './props.js';
 import { startAudio, stopAudio, setZone, setAudio, getAudio, sanitizeAudio, suspendAudio, resumeAudio, sfx } from './audio.js';
 import { buildWorld, boxFree, zoneAt, TS, GW, GH, GARDEN, FARM } from './world.js';
-import { playerFrame, petFrame, playerFace, CHAR_SCALE, DEFAULT_LOOK, normLook, normPetLook } from './sprites.js';
+import { playerFrame, petFrame, playerFace, CHAR_SCALE, DEFAULT_LOOK, normLook, normPetLook, LOOK_PRICES } from './sprites.js';
 import { runCreator } from './creator.js';
 import { currentStats, levelOf, levelFloor } from '../care.js';
 
@@ -138,7 +138,7 @@ let G = null; // 열려 있는 동안만 존재
 let opening = false, worldCache = null; // 마을 지도는 한 번만 만든다
 
 function defaults() {
-  return { id: SAVE_ID, v: 1, name: '보호자', look: { ...DEFAULT_LOOK }, petLooks: {}, setup: false, x: null, y: null, dir: 'down', companionId: null, bag: { flower: 0, berry: 0, stick: 0, gem: 0 }, gathered: {}, owned: { cushion: 0, pot: 0, bench: 0 }, placed: [], purse: 0, fish: {}, farm: null, audio: null, petPos: {}, seenHelp: false };
+  return { id: SAVE_ID, v: 1, name: '보호자', look: { ...DEFAULT_LOOK }, petLooks: {}, setup: false, x: null, y: null, dir: 'down', companionId: null, bag: { flower: 0, berry: 0, stick: 0, gem: 0 }, gathered: {}, owned: { cushion: 0, pot: 0, bench: 0 }, placed: [], purse: 0, fish: {}, farm: null, audio: null, looksOwned: {}, petPos: {}, seenHelp: false };
 }
 function sanitizeSave(raw) {
   const d = defaults(), s = { ...d, ...(raw || {}) };
@@ -153,7 +153,8 @@ function sanitizeSave(raw) {
   s.petPos = s.petPos && typeof s.petPos === 'object' ? s.petPos : {};
   s.purse = n(s.purse); s.lastVisit = Number.isFinite(s.lastVisit) ? s.lastVisit : 0;
   s.fish = Object.fromEntries(Object.keys(FISH).map(k => [k, n(s.fish && s.fish[k])]));
-  s.farm = sanitizeFarm(s.farm); s.audio = sanitizeAudio(s.audio);
+  s.farm = sanitizeFarm(s.farm); s.audio = sanitizeAudio(s.audio); s.looksOwned = Object.fromEntries(Object.keys(LOOK_PRICES).filter(k => s.looksOwned && s.looksOwned[k] === true).map(k => [k, true]));
+  for (const l of Object.values(s.petLooks || {})) if (l && LOOK_PRICES['acc:' + l.acc]) s.looksOwned['acc:' + l.acc] = true; // 이미 쓰던 장식은 그대로 내 것
   return s;
 }
 
@@ -878,7 +879,7 @@ function modal(title, body, { wide = false, locked = false, map = false } = {}) 
 function openInfo(title, text, wip) { modal(title, h('div', { class: 'vg-info' }, wip ? h('div', { class: 'vg-wip' }, '🚧 준비 중') : null, h('p', {}, text))); }
 function applyLooks() { for (const pet of G.pets) pet.look = petLook(pet); if (G.faceImg) G.faceImg.src = iconURL(playerFace(G.save.look), 3); }
 function openCreator(editing) {
-  runCreator({ modal, save: G.save, pets: G.ctx.state.pets, editing, onDone: () => { applyLooks(); G.dirty = true; persist(); if (!G.save.seenHelp) { G.save.seenHelp = true; showHelp(); } } });
+  runCreator({ modal, save: G.save, pets: G.ctx.state.pets, editing, autosave: () => { applyLooks(); G.dirty = true; persist(); }, buy: async (key, price) => { if (!(await spend(price))) { toast('코인이 부족해요'); return false; } G.save.looksOwned[key] = true; G.dirty = true; await persist(); paintHud(); toast('샀어요! 바로 입어 볼게요'); return true; }, onDone: () => { applyLooks(); G.dirty = true; persist(); if (!G.save.seenHelp) { G.save.seenHelp = true; showHelp(); } } });
 }
 function showHelp() {
   modal('별빛 꼬리 마을에 오신 걸 환영해요', h('div', { class: 'vg-info' },

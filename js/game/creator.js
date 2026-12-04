@@ -2,14 +2,14 @@
 // 반려동물 "게임 속 모습"만 따로 저장한다. 앱에 등록된 반려동물 정보는 건드리지 않는다.
 import { h } from '../util.js';
 import { iconURL } from './pixel.js';
-import { LOOKS, DEFAULT_LOOK, normLook, playerFrame, petFrame, PET_OPTS, normPetLook } from './sprites.js';
+import { LOOKS, DEFAULT_LOOK, normLook, playerFrame, petFrame, PET_OPTS, normPetLook, LOOK_PRICES } from './sprites.js';
 
-const PLAYER_ROWS = [['style', '머리 모양'], ['hair', '머리색'], ['skin', '피부색'], ['glasses', '안경'], ['gcolor', '안경 색'], ['dress', '원피스 색']];
+const PLAYER_ROWS = [['style', '머리 모양'], ['hair', '머리색'], ['skin', '피부색'], ['glasses', '안경'], ['gcolor', '안경 색'], ['dress', '원피스 색'], ['outfit', '옷'], ['head', '모자·머리 장식']];
 const PET_ROWS = [['kind', '동물'], ['color', '털 색'], ['coat', '털 길이'], ['fur', '털 결'], ['pattern', '무늬'], ['eye', '눈'], ['nose', '코'], ['ear', '귀'], ['tail', '꼬리'], ['acc', '장식']];
 const swatch = v => v.hair || v.skin || v.gl || v.dress || null;
 
 // deps: { modal(title, body, opts) → close, save, pets, onSave(), toast }
-export function runCreator({ modal, save, pets, onDone, editing }) {
+export function runCreator({ modal, save, pets, onDone, editing, buy, autosave }) {
   const steps = [{ type: 'player' }, ...pets.map(p => ({ type: 'pet', pet: p }))];
   let i = 0, close = null;
   const draft = { look: normLook(save.look), pets: Object.fromEntries(pets.map(p => [p.id, normPetLook(save.petLooks[p.id], p.species)])) };
@@ -20,10 +20,12 @@ export function runCreator({ modal, save, pets, onDone, editing }) {
     for (const f of frames) { const im = h('img', { src: iconURL(f, 3), alt: '' }); box.append(im); }
     return box;
   };
-  const chipRow = (label, opts, cur, onPick, withColor) => h('div', { class: 'vg-lab' }, label,
+  const chipRow = (label, opts, cur, onPick, key) => h('div', { class: 'vg-lab' }, label,
     h('div', { class: 'vg-chips' }, Object.entries(opts).map(([id, v]) => {
       const name = typeof v === 'string' ? v : v.name, sw = typeof v === 'string' ? null : swatch(v);
-      return h('button', { type: 'button', class: 'vg-chip' + (cur === id ? ' on' : ''), 'aria-pressed': String(cur === id), onclick: () => onPick(id) }, sw ? h('i', { style: `background:${sw}` }) : null, name);
+      const price = LOOK_PRICES[key + ':' + id], locked = price && !(save.looksOwned && save.looksOwned[key + ':' + id]);
+      const pick = async () => { if (locked) { if (!editing || !buy) return; if (!(await buy(key + ':' + id, price))) return; } onPick(id); };
+      return h('button', { type: 'button', class: 'vg-chip' + (cur === id ? ' on' : ''), 'aria-pressed': String(cur === id), onclick: pick }, sw ? h('i', { style: `background:${sw}` }) : null, name, locked ? ` 🔒${price}` : '');
     })));
 
   function draw() {
@@ -32,12 +34,12 @@ export function runCreator({ modal, save, pets, onDone, editing }) {
     if (st.type === 'player') {
       title = '나는 어떤 모습일까요?';
       frames = [playerFrame('down', 0, draft.look), playerFrame('left', 1, draft.look), playerFrame('up', 0, draft.look)];
-      rows = PLAYER_ROWS.map(([k, label]) => chipRow(label, LOOKS[k], draft.look[k], id => { draft.look[k] = id; draw(); }));
+      rows = PLAYER_ROWS.map(([k, label]) => chipRow(label, LOOKS[k], draft.look[k], id => { draft.look[k] = id; if (editing) { save.look = normLook(draft.look); autosave && autosave(); } draw(); }, k));
     } else {
       const l = draft.pets[st.pet.id];
       title = `${st.pet.name}의 모습을 골라 주세요`;
       frames = [petFrame(l, 'down', 'stand'), petFrame(l, 'left', 'walk1'), petFrame(l, 'up', 'stand'), petFrame(l, 'left', 'rest')];
-      rows = PET_ROWS.map(([k, label]) => chipRow(label, PET_OPTS[k], l[k], id => { l[k] = id; draft.pets[st.pet.id] = normPetLook(l); draw(); }));
+      rows = PET_ROWS.map(([k, label]) => chipRow(label, PET_OPTS[k], l[k], id => { l[k] = id; draft.pets[st.pet.id] = normPetLook(l); if (editing) { save.petLooks[st.pet.id] = normPetLook(draft.pets[st.pet.id], st.pet.species); autosave && autosave(); } draw(); }, k));
     }
     body.replaceChildren(
       h('div', { class: 'vg-step' }, `${i + 1} / ${steps.length}`, h('b', {}, title)),
