@@ -21,6 +21,31 @@ const FURN = {
   bench: { name: '나무 벤치', price: 60, w: 2, spr: () => P.bench(), col: [-13, -6, 13, 0], desc: '앉아서 쉬는 자리' },
 };
 const SAVE_ID = 'village';
+// 물고기: tier 0 일반(65%) 1 보통(25%) 2 희귀(9%) 3 전설(1%)
+const TIERS = ['일반', '보통', '희귀', '전설'], TIER_COLOR = ['#7a6a58', '#3a8f4a', '#3a6fd0', '#c0902a'], TIER_CHANCE = [.65, .25, .09, .01];
+const FISH = {
+  songsari: { name: '송사리', tier: 0, price: 5, c: '#9bb7c9' }, pira: { name: '피라미', tier: 0, price: 7, c: '#c3ccd4' }, crucian: { name: '붕어', tier: 0, price: 10, c: '#c9a66b' },
+  carp: { name: '잉어', tier: 1, price: 12, c: '#d9893f' }, catfish: { name: '메기', tier: 1, price: 16, c: '#6f6f7c' }, mandarin: { name: '쏘가리', tier: 1, price: 20, c: '#c7b84a' },
+  trout: { name: '무지개송어', tier: 2, price: 30, c: '#f09ab0' }, koi: { name: '비단잉어', tier: 2, price: 40, c: '#ff7a45' }, sturgeon: { name: '철갑상어', tier: 2, price: 50, c: '#7a8fb0' },
+  moon: { name: '달빛 황금잉어', tier: 3, price: 100, c: '#ffd84a' },
+};
+const fishIcons = {};
+function fishIcon(id) { // 작은 픽셀 물고기 (색만 다르고 같은 화풍)
+  if (fishIcons[id]) return fishIcons[id];
+  const f = FISH[id], p = new Pix(22, 14), c = f.c;
+  p.poly([[16, 7], [21, 2], [21, 12]], mix2(c, -.15)); p.ell(10, 7, 8, 4.8, c); p.ell(10, 9, 6, 2.2, mix2(c, .4)); p.rect(6, 5, 1, 1, '#2a1c18'); p.set(5, 5, '#fff');
+  p.poly([[8, 3], [12, 1], [13, 4]], mix2(c, -.2)); p.line(3, 8, 4, 8, '#7a4a3a');
+  if (f.tier === 3) { p.set(2, 2, '#fff'); p.set(18, 11, '#fff'); p.set(20, 0, '#fff7b0'); }
+  p.bevel(.15, .2).outline(.55);
+  return (fishIcons[id] = iconURL(p.done(), 3));
+}
+const mix2 = (hex, t) => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)); const m = v => Math.max(0, Math.min(255, Math.round(t > 0 ? v + (255 - v) * t : v * (1 + t)))).toString(16).padStart(2, '0'); return `#${m(r)}${m(g)}${m(b)}`; };
+function rollFish() {
+  const r = Math.random(); let tier = 3, acc = 0;
+  for (let i = 0; i < 4; i++) { acc += TIER_CHANCE[i]; if (r < acc) { tier = i; break; } }
+  const pool = Object.keys(FISH).filter(k => FISH[k].tier === tier);
+  return pool[Math.floor(Math.random() * pool.length)];
+}
 const WALK = 58; // 걷는 속도 (월드 픽셀/초)
 
 const dayKey = (now = Date.now()) => new Date(now + 4 * 3600000).toISOString().slice(0, 10); // 매일 오전 5시(한국 시간)에 바뀜
@@ -43,6 +68,9 @@ function pxIcon(name) {
     home: () => mk(18, 16, p => { p.poly([[9, 1], [17, 8], [1, 8]], '#cf4640'); p.rect(3, 8, 12, 7, '#f6e3b8'); p.rect(7, 10, 4, 5, '#8a5230'); p.rect(4, 9, 2, 2, '#ffd96b'); }),
     sign: () => mk(16, 16, p => { p.rect(7, 6, 2, 9, '#7d4b29'); p.rect(2, 2, 12, 6, '#f6e3b8'); p.rect(2, 2, 12, 1, '#c98a52'); p.rect(4, 4, 8, 1, '#7d4b29'); p.rect(4, 6, 6, 1, '#7d4b29'); }),
     box: () => mk(16, 14, p => { p.rect(2, 4, 12, 9, '#c98a52'); p.rect(2, 4, 12, 2, '#e0a76e'); p.rect(7, 4, 2, 9, '#a8683a'); }),
+    rod: () => mk(18, 16, p => { p.line(2, 14, 14, 2, '#8a5230', 2); p.line(14, 2, 16, 8, '#e8e0d0'); p.disc(16, 10, 2, '#e5384b'); p.set(15, 9, '#fff'); }),
+    fish: () => mk(18, 12, p => { p.poly([[13, 6], [17, 2], [17, 10]], '#e8803a'); p.ell(8, 6, 7, 4, '#f6a55a'); p.set(4, 5, '#2a1c18'); }),
+    map: () => mk(18, 16, p => { p.rect(2, 3, 14, 11, '#f6e3b8'); p.rect(2, 3, 14, 1, '#c98a52'); p.rect(2, 13, 14, 1, '#c98a52'); p.line(4, 10, 8, 6, '#6d8f3a', 2); p.line(8, 6, 12, 10, '#6d8f3a', 2); p.rect(11, 5, 3, 3, '#e5384b'); }),
     leash: () => mk(16, 16, p => { p.ell(8, 11, 4, 3.4, B); for (const [x, y] of [[4, 8], [6.4, 5], [9.6, 5], [12, 8]]) p.ell(x, y, 1.6, 2, B); p.rect(12, 1, 1, 5, '#e8913a'); p.rect(10, 3, 5, 1, '#e8913a'); }),
   };
   return (iconCache[name] = t[name]());
@@ -55,7 +83,7 @@ let G = null; // 열려 있는 동안만 존재
 let opening = false, worldCache = null; // 마을 지도는 한 번만 만든다
 
 function defaults() {
-  return { id: SAVE_ID, v: 1, name: '보호자', look: { ...DEFAULT_LOOK }, petLooks: {}, setup: false, x: null, y: null, dir: 'down', companionId: null, bag: { flower: 0, berry: 0, stick: 0, gem: 0 }, gathered: {}, owned: { cushion: 0, pot: 0, bench: 0 }, placed: [], purse: 0, petPos: {}, seenHelp: false };
+  return { id: SAVE_ID, v: 1, name: '보호자', look: { ...DEFAULT_LOOK }, petLooks: {}, setup: false, x: null, y: null, dir: 'down', companionId: null, bag: { flower: 0, berry: 0, stick: 0, gem: 0 }, gathered: {}, owned: { cushion: 0, pot: 0, bench: 0 }, placed: [], purse: 0, fish: {}, petPos: {}, seenHelp: false };
 }
 function sanitizeSave(raw) {
   const d = defaults(), s = { ...d, ...(raw || {}) };
@@ -69,6 +97,7 @@ function sanitizeSave(raw) {
   s.gathered = s.gathered && typeof s.gathered === 'object' ? s.gathered : {};
   s.petPos = s.petPos && typeof s.petPos === 'object' ? s.petPos : {};
   s.purse = n(s.purse); s.lastVisit = Number.isFinite(s.lastVisit) ? s.lastVisit : 0;
+  s.fish = Object.fromEntries(Object.keys(FISH).map(k => [k, n(s.fish && s.fish[k])]));
   return s;
 }
 
@@ -101,7 +130,8 @@ function enterFullscreen() {
 }
 
 export function isVillageOpen() { return !!G; }
-export function __debug() { return G; } // 시험용: 실행 중인 게임 상태를 들여다본다 (화면에는 영향 없음)
+export function __debug() { return G; }
+export const __rollFish = () => rollFish(); // 시험용 // 시험용: 실행 중인 게임 상태를 들여다본다 (화면에는 영향 없음)
 
 export async function openVillage(ctx) {
   if (G || opening) return;
@@ -123,7 +153,7 @@ export async function openVillage(ctx) {
   document.addEventListener('visibilitychange', onVis);
   window.addEventListener('pagehide', persist);
   try { history.pushState({ village: 1 }, ''); pushed = true; } catch { pushed = false; }
-  popHandler = () => { if (G && pushed) { pushed = false; closeNow(); } };
+  popHandler = () => { if (!G || !pushed) return; if (G.modal) { G.modal.close(); try { history.pushState({ village: 1 }, ''); } catch { /* 무시 */ } return; } pushed = false; closeNow(); }; // 뒤로 가기: 열린 창부터 닫는다
   window.addEventListener('popstate', popHandler);
   resize();
   G.last = 0; G.raf = requestAnimationFrame(frame);
@@ -219,6 +249,7 @@ function onKey(e) {
   }
 }
 function moveVec() {
+  if (G.modal) return [0, 0]; // 창(지도·가방·상점…)이 열려 있으면 움직이지 않는다
   let dx = G.joy.dx, dy = G.joy.dy;
   const k = G.keys;
   if (k.arrowleft || k.a) dx -= 1; if (k.arrowright || k.d) dx += 1; if (k.arrowup || k.w) dy -= 1; if (k.arrowdown || k.s) dy += 1;
@@ -339,13 +370,16 @@ const dist = (a, x, y) => Math.hypot(a.x - x, a.y - y);
 function computeActions() {
   const pl = G.player, W = G.world;
   let act = null, act2 = null;
+  if (G.fishing) return { act: fishAct(), act2: null };
   const pets = G.pets.map(p => [p, Math.hypot(p.x - pl.x, p.y - pl.y)]).filter(([, d]) => d < 26).sort((a, b) => a[1] - b[1]);
   const near = pets[0] && pets[0][0];
+  const fz = W.interacts.find(i => i.kind === 'fish' && dist(i, pl.x, pl.y) < i.r); // 낚시터 안에서는 낚시가 우선 (동행하는 아이가 옆에 있어도)
   if (near) {
-    act = { key: 'pet:' + near.id, label: `${near.name} 쓰다듬기`, icon: 'heart', run: () => petPet(near) };
+    if (!fz) act = { key: 'pet:' + near.id, label: `${near.name} 쓰다듬기`, icon: 'heart', run: () => petPet(near) };
     const on = G.save.companionId === near.id;
     act2 = { key: 'comp:' + near.id + on, label: on ? '동행 해제' : '산책 동행', icon: 'leash', run: () => toggleCompanion(near) };
   }
+  if (fz) act = { key: 'it:' + fz.id, label: '낚시하기', icon: 'rod', run: () => useInteract(fz) };
   // 가구 놓기 모드
   const sel = G.sel;
   if (FURN[sel] && G.save.owned[sel] > 0) {
@@ -361,7 +395,7 @@ function computeActions() {
   if (!act) {
     let best = null, bd = 1e9;
     for (const it of W.interacts) { const d = dist(it, pl.x, pl.y); if (d < it.r && d < bd) { bd = d; best = it; } }
-    if (best) act = { key: 'it:' + best.id, label: best.kind === 'shop' ? '상점 구경하기' : best.kind === 'home' ? '집에 들어가기' : best.kind === 'wip' ? best.label + ' (준비 중)' : best.label, icon: best.kind === 'shop' ? 'shop' : best.kind === 'home' ? 'home' : 'sign', run: () => useInteract(best) };
+    if (best) act = { key: 'it:' + best.id, label: best.kind === 'shop' ? '상점 구경하기' : best.kind === 'home' ? '집에 들어가기' : best.kind === 'wip' ? best.label + ' (준비 중)' : best.label, icon: best.kind === 'fish' ? 'rod' : best.kind === 'shop' ? 'shop' : best.kind === 'home' ? 'home' : 'sign', run: () => useInteract(best) };
   }
   if (!act) {
     for (const f of G.save.placed) if (Math.hypot((f.tx + FURN[f.type].w / 2) * TS - pl.x, (f.ty + .5) * TS - pl.y) < 22) { act = { key: 'pick:' + f.uid, label: `${FURN[f.type].name} 치우기`, icon: 'box', run: () => pickFurn(f) }; break; }
@@ -395,8 +429,53 @@ async function gather(s) {
   await persist();
 }
 function useInteract(it) {
-  if (it.kind === 'shop') openShop();
+  if (it.kind === 'fish') startFishing(it);
+  else if (it.kind === 'shop') openShop();
   else openInfo(it.label, it.text, it.kind === 'wip');
+}
+
+/* ---- 낚시: 버튼 하나로 (던지기 → 입질 → 다시 누르기) ---- */
+function startFishing(it) {
+  const pl = G.player; pl.dir = 'right';
+  G.fishing = { phase: 'cast', t: 0, biteAt: 3 + Math.random() * 5, tx: pl.x + 34, ty: pl.y - 4, sx: pl.x + 16, sy: pl.y - 30 };
+}
+function fishAct() {
+  const f = G.fishing, bite = f.phase === 'bite';
+  return { key: 'fishing:' + f.phase, label: bite ? '지금! 당기기' : '입질을 기다려요…', icon: 'rod', run: () => { if (G.fishing && G.fishing.phase === 'bite') reelIn(); else toast('아직이에요. 물결이 움직일 때 눌러요'); } };
+}
+function updateFishing(dt) {
+  const f = G.fishing; if (!f) return;
+  const [vx, vy] = moveVec(); if (Math.hypot(vx, vy) > .3) { G.fishing = null; toast('낚시를 멈췄어요'); return; } // 움직이면 자유롭게 그만둔다
+  f.t += dt;
+  if (f.phase === 'cast' && f.t > .6) { f.phase = 'wait'; f.t = 0; }
+  else if (f.phase === 'wait' && f.t > f.biteAt) { f.phase = 'bite'; f.t = 0; }
+  else if (f.phase === 'bite' && f.t > 2) { G.fishing = null; toast('물고기가 도망갔어요… 다시 던져 봐요'); }
+}
+async function reelIn() {
+  const id = rollFish(), fi = FISH[id];
+  G.fishing = null; G.save.fish[id]++; G.dirty = true; burst('spark', G.player.x + 30, G.player.y - 8, 6);
+  await persist();
+  modal('물고기를 낚았어요!', h('div', { class: 'vg-catch' }, h('img', { src: fishIcon(id), alt: fi.name }), h('b', {}, fi.name), h('span', { class: 'vg-tier', style: `background:${TIER_COLOR[fi.tier]}` }, TIERS[fi.tier]), h('p', {}, `가방에 담았어요. 상점에서 ${fi.price}코인에 팔 수 있어요.`), h('button', { class: 'vg-btn big', onclick: () => G.modal && G.modal.close() }, '좋아요')));
+}
+function drawFishing(g, sc) {
+  const f = G.fishing; if (!f) return;
+  const pl = G.player, t = G.t;
+  let bx = f.tx, by = f.ty + Math.sin(t * 3) * .6, hop = 0;
+  if (f.phase === 'cast') { const k = Math.min(1, f.t / .6); bx = f.sx + (f.tx - f.sx) * k; by = f.sy + (f.ty - f.sy) * k - Math.sin(k * Math.PI) * 18; }
+  if (f.phase === 'bite') by += Math.sin(t * 30) * 1.2 + 1.2;
+  const rx = pl.x + 7, ry = pl.y - 22; // 낚싯대: 손에서 위쪽 끝까지
+  g.strokeStyle = '#7d4b29'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(rx, ry); g.lineTo(f.sx, f.sy); g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = .6; g.beginPath(); g.moveTo(f.sx, f.sy); g.quadraticCurveTo((f.sx + bx) / 2, Math.min(f.sy, by) - 2, bx, by); g.stroke();
+  g.fillStyle = '#ffffff'; g.fillRect(bx - 1.5, by - 2, 3, 2); g.fillStyle = '#e5384b'; g.fillRect(bx - 1.5, by, 3, 2.5);
+  if (f.phase !== 'cast') { // 물결 파문
+    const n = f.phase === 'bite' ? 3 : 1;
+    for (let i = 0; i < n; i++) { const k = ((t * (f.phase === 'bite' ? 1.8 : .6) + i / n) % 1); g.globalAlpha = (1 - k) * .8; g.strokeStyle = '#ffffff'; g.lineWidth = .8; g.beginPath(); g.ellipse(f.tx, f.ty + 3, 3 + k * 10, 1.2 + k * 4, 0, 0, 6.29); g.stroke(); }
+    g.globalAlpha = 1;
+  }
+  if (f.phase === 'bite') { // 느낌표
+    const hx = pl.x, hy = pl.y - 46 - Math.abs(Math.sin(t * 12)) * 2;
+    g.fillStyle = '#ffffff'; g.fillRect(hx - 5, hy - 12, 10, 14); g.fillStyle = '#e5384b'; g.fillRect(hx - 1, hy - 10, 2, 7); g.fillRect(hx - 1, hy - 1, 2, 2);
+  }
 }
 
 /* ---- 가구 놓기 ---- */
@@ -462,6 +541,7 @@ function render() {
   for (const it of list) it.f();
   // 놓기 미리보기
   if (FURN[G.sel] && G.save.owned[G.sel] > 0) { const gh = ghost(), def = FURN[G.sel]; g.globalAlpha = .6; drawSpr(g, def.spr(), (gh.tx + def.w / 2) * TS, (gh.ty + 1) * TS - 2); g.globalAlpha = .45; g.fillStyle = gh.ok ? '#6dff8a' : '#ff6a6a'; g.fillRect(gh.tx * TS, gh.ty * TS, def.w * TS, TS); g.globalAlpha = 1; }
+  drawFishing(g, sc);
   // 나비
   if (nightAmount() < .5) for (const f of G.flies) { const x = f.hx + Math.sin(G.t * .8 + f.ph) * 28, y = f.hy + Math.cos(G.t * 1.1 + f.ph) * 12 + Math.sin(G.t * 5 + f.ph) * 1.5; if (x < cx - 8 || x > cx + vw + 8 || y < cy - 8 || y > cy + vh + 8) continue; drawSpr(g, flySpr(f.c, Math.floor(G.t * 7 + f.ph * 3) % 2 === 0), x, y); }
   // 굴뚝 연기
@@ -511,7 +591,7 @@ function frame(ts) {
   if (!document.hidden && !G.portrait) {
    try {
     G.t += dt;
-    updatePlayer(dt); updatePets(dt); updateParticles(dt);
+    updatePlayer(dt); updatePets(dt); updateParticles(dt); updateFishing(dt);
     // 카메라
     const tx = clamp(G.player.x - G.vw / 2, 0, GW - G.vw), ty = clamp(G.player.y - G.vh * .58, 0, GH - G.vh);
     G.cam.x = tx; G.cam.y = ty;
@@ -565,7 +645,8 @@ function buildUI() {
   const coin = h('div', { class: 'vg-panel vg-coin' }, h('img', { src: pxIcon('coin'), alt: '' }), G.coinEl);
   const bagBtn = h('button', { class: 'vg-panel vg-round', 'aria-label': '가방', onclick: () => openBag() }, h('img', { src: pxIcon('bag'), alt: '' }));
   const gearBtn = h('button', { class: 'vg-panel vg-round', 'aria-label': '설정', onclick: () => openSettings() }, h('img', { src: pxIcon('gear'), alt: '' }));
-  const tr = h('div', { class: 'vg-tr' }, coin, bagBtn, gearBtn);
+  const mapBtn = h('button', { class: 'vg-panel vg-round', 'aria-label': '전체 지도', onclick: () => openMap() }, h('img', { src: pxIcon('map'), alt: '' }));
+  const tr = h('div', { class: 'vg-tr' }, coin, bagBtn, gearBtn); // 전체 지도 버튼(mapBtn)은 지도 단계에서 연결
   G.actImg = h('img', { src: pxIcon('paw'), alt: '' }); G.actLabel = h('span', { class: 'vg-act-label' });
   G.actBtn = h('button', { class: 'vg-act', 'aria-label': '행동', onclick: () => doMain() }, G.actImg);
   G.actWrap = h('div', { class: 'vg-act-wrap' }, G.actLabel, G.actBtn);
@@ -643,13 +724,14 @@ function paintHud() {
 }
 
 /* ======================= 창(모달) ======================= */
-function modal(title, body, { wide = false, locked = false } = {}) {
+function modal(title, body, { wide = false, locked = false, map = false } = {}) {
   const close = () => { back.remove(); G && (G.modal = null); };
   const back = h('div', { class: 'vg-back', onclick: e => { if (!locked && e.target === back) close(); } },
-    h('div', { class: 'vg-panel vg-modal' + (wide ? ' wide' : ''), role: 'dialog', 'aria-label': title },
+    h('div', { class: 'vg-panel vg-modal' + (wide ? ' wide' : '') + (map ? ' map' : ''), role: 'dialog', 'aria-label': title },
       h('div', { class: 'vg-modal-head' }, h('strong', {}, title), locked ? null : h('button', { class: 'vg-x', 'aria-label': '닫기', onclick: close }, '✕')),
       h('div', { class: 'vg-modal-body' }, body)));
-  G.root.append(back); G.modal = { close };
+  G.root.append(back); G.modal = { close }; G.fishing = null;
+  G.joy.dx = 0; G.joy.dy = 0; G.joy.id = null; G.keys = {}; const kn = G.root.querySelector('.vg-knob'); if (kn) kn.style.transform = ''; // 남아 있는 조이스틱 입력 해제
   return close;
 }
 function openInfo(title, text, wip) { modal(title, h('div', { class: 'vg-info' }, wip ? h('div', { class: 'vg-wip' }, '🚧 준비 중') : null, h('p', {}, text))); }
@@ -663,10 +745,23 @@ function showHelp() {
     h('p', {}, '🧺 반짝이는 꽃·열매·나뭇가지·조각을 모아 보세요'), h('p', {}, '🛍️ 광장 상점에서 정원 가구를 사서 우리 집 정원에 놓을 수 있어요'),
     h('button', { class: 'vg-btn big', onclick: () => G.modal && G.modal.close() }, '시작하기')));
 }
+const MAP_LABELS = [['집과 정원', 17.5, 54, 'home'], ['마을 광장·상점', 52, 53.5, 'plaza'], ['속삭이는 숲', 30, 9, 'forest'], ['호수', 86, 36, 'lake'], ['낚시터', 75, 36, 'pier'], ['농장', 80, 57.5, 'farm'], ['광산 입구', 80.5, 6, 'mine']];
+function openMap() { // 실제 월드 데이터를 그대로 줄여서 보여 준다 (확인용, 순간이동 없음)
+  const W = GW, Hh = GH, k = .5, cv = h('canvas', { class: 'vg-mapcv', width: W * k, height: Hh * k });
+  const g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
+  g.drawImage(G.world.ground, 0, 0, W * k, Hh * k);
+  for (const o of G.world.objects) { const s = o.spr; g.drawImage(s.cv, (o.x - s.ax) * k, (o.y - s.ay) * k, s.w * k, s.h * k); }
+  const me = h('div', { class: 'vg-me' }, h('i', {}));
+  const wrap = h('div', { class: 'vg-mapwrap' }, cv, ...MAP_LABELS.map(([name, tx, ty]) => h('span', { class: 'vg-maplabel', style: `left:${tx / 96 * 100}%;top:${ty / 64 * 100}%` }, name)), me);
+  const place = () => { me.style.left = (G.player.x / GW * 100) + '%'; me.style.top = (G.player.y / GH * 100) + '%'; };
+  place();
+  const close = modal('마을 전체 지도', h('div', {}, wrap, h('p', { class: 'vg-note' }, '깜빡이는 빨간 점이 지금 내 위치예요. 지도는 보기만 할 수 있어요.')), { wide: true, map: true });
+}
 function openBag() {
   const grid = h('div', { class: 'vg-grid' },
     ...Object.keys(ITEMS).map(k => h('div', { class: 'vg-cell' }, h('img', { src: itemIconURL(k), alt: '' }), h('b', {}, ITEMS[k].name), h('span', {}, `${G.save.bag[k]}개`))),
     ...Object.keys(FURN).map(k => h('div', { class: 'vg-cell' }, h('img', { src: furnIcon(k), alt: '' }), h('b', {}, FURN[k].name), h('span', {}, `보관 ${G.save.owned[k]} · 정원 ${G.save.placed.filter(p => p.type === k).length}`))));
+  for (const [id, f] of Object.entries(FISH)) if (G.save.fish[id]) grid.append(h('div', { class: 'vg-cell' }, h('img', { src: fishIcon(id), alt: '' }), h('b', {}, f.name), h('span', {}, `${TIERS[f.tier]} · ${G.save.fish[id]}마리`)));
   modal('가방', h('div', {}, grid, h('p', { class: 'vg-note' }, '가구는 아래 칸에서 골라 정원에 놓아요. 채집한 물건은 광장 상점에서 팔 수 있어요.')), { wide: true });
 }
 function openSettings() {
@@ -689,6 +784,8 @@ function openShop() {
       h('button', { class: 'vg-btn small', onclick: async () => { if (!(await spend(f.price))) { toast('코인이 부족해요'); return; } G.save.owned[id]++; G.dirty = true; await persist(); toast(`${f.name}을(를) 샀어요! 아래 칸에서 골라 놓아요`); G.hotKey = ''; paintHud(); draw(); } }, h('img', { src: pxIcon('coin'), alt: '' }), f.price)));
     else rows = Object.entries(ITEMS).map(([id, it]) => h('div', { class: 'vg-row' }, h('img', { src: itemIconURL(id), alt: '' }), h('div', { class: 'vg-row-t' }, h('b', {}, it.name), h('span', {}, `가방 ${G.save.bag[id]}개 · 개당 ${it.sell}코인`)),
       h('button', { class: 'vg-btn small', disabled: !G.save.bag[id], onclick: async () => { const n = G.save.bag[id]; if (!n) return; G.save.bag[id] = 0; earn(n * it.sell); await persist(); toast(`${it.name} ${n}개를 팔아 ${n * it.sell}코인을 받았어요`); G.hotKey = ''; paintHud(); draw(); } }, '모두 팔기')));
+    if (tab === 'sell') for (const [id, f] of Object.entries(FISH)) if (G.save.fish[id]) rows.push(h('div', { class: 'vg-row' }, h('img', { src: fishIcon(id), alt: '' }), h('div', { class: 'vg-row-t' }, h('b', {}, f.name), h('span', {}, `${TIERS[f.tier]} · ${G.save.fish[id]}마리 · 개당 ${f.price}코인`)),
+      h('button', { class: 'vg-btn small', onclick: async () => { const n = G.save.fish[id]; if (!n) return; G.save.fish[id] = 0; earn(n * f.price); await persist(); toast(`${f.name} ${n}마리를 팔아 ${n * f.price}코인을 받았어요`); G.hotKey = ''; paintHud(); draw(); } }, '모두 팔기')));
     body.replaceChildren(wal, tabs, ...rows);
   };
   draw();

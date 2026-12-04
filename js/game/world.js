@@ -282,7 +282,7 @@ export function buildWorld() {
   add(P.minecart(), 86.5, 11.2, { col: [-14, -8, 14, 0] });
   world.interacts.push({ id: 'mine', kind: 'wip', x: T(80.5), y: T(11.4), r: 34, label: '광산 입구', text: '광산은 준비 중이에요. 다음 업데이트에서 열려요!' });
   add(P.signPost(), 76, 12.6, { col: [-5, -4, 5, 0] });
-  world.interacts.push({ id: 'pier', kind: 'wip', x: T(78.4), y: T(40), r: 26, label: '낚시터', text: '낚시터는 준비 중이에요. 부두 끝에서 곧 낚시를 할 수 있어요!' });
+  world.interacts.push({ id: 'pier', kind: 'fish', x: T(78.2), y: T(40), r: 30, label: '낚시하기' });
   add(P.signPost(), 76.8, 38.6, { col: [-5, -4, 5, 0] }); add(P.lamp(), 79, 38.4, { col: [-3, -4, 3, 0], kind: 'lamp' }); world.lamps.push({ x: T(79), y: T(38.4) - 30, r: 46 });
   add(P.bench(), 71.8, 36.2, { col: [-13, -6, 13, 0] }); add(P.bench(), 72.2, 44.6, { col: [-13, -6, 13, 0] });
   add(P.windmill(), 89.6, 60.4, { col: [-18, -16, 18, 0], kind: 'windmill' }); add(P.scarecrow(), 78.4, 58.6, { col: [-5, -4, 5, 0] }); add(P.haystack(), 86.8, 53.8, { col: [-10, -7, 10, 0] });
