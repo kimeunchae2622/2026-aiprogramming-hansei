@@ -232,7 +232,13 @@ export async function openVillage(ctx) {
 
 function onVis() { if (!G) return; if (document.hidden) { persist(); suspendAudio(); } else resumeAudio(); }
 
-export function closeVillage() { if (!G) return; if (pushed) { try { history.back(); return; } catch { /* 아래로 */ } } closeNow(); }
+// 설정 창 안의 '마을에서 나가기'도 바로 나가진다: 저장 → 마을 정리 → 쌓아 둔 뒤로가기 기록 한 칸 정리 → 피드로
+export async function closeVillage() {
+  if (!G || G.closing) return;
+  const had = pushed;
+  await closeNow();
+  if (had) { try { history.back(); } catch { /* 무시 */ } }
+}
 
 async function closeNow() {
   if (!G || G.closing) return;

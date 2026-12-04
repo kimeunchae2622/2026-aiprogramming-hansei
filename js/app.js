@@ -752,7 +752,7 @@ function renderMore() {
 const careCtx = {
   state, toast, openSheet, confirmBox, avatar, render: () => render(), reload: () => reload(),
   // 별빛 꼬리 마을(가로 전체 화면 게임). 나오면 코인·친밀도가 바뀌었을 수 있어 다시 불러온다
-  openVillage: () => openVillage({ state, toast, confirmBox, render: () => render(), onExit: () => reload() }),
+  openVillage: () => openVillage({ state, toast, confirmBox, render: () => render(), onExit: () => { state.tab = 'feed'; window.scrollTo(0, 0); return reload(); } }),
 };
 
 function render() {
