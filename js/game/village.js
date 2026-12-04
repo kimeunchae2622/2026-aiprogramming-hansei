@@ -98,7 +98,10 @@ function rollFish() {
   const pool = Object.keys(FISH).filter(k => FISH[k].tier === tier);
   return pool[Math.floor(Math.random() * pool.length)];
 }
-const WALK = 58; // 걷는 속도 (월드 픽셀/초)
+const BASE_SPEED = 76; // 기본 걷는 속도 (월드 픽셀/초) — 여기만 고치면 전체 속도가 바뀜
+// 속도 신발: 한 켤레만 신을 수 있고 겹치지 않는다. mult는 기본 속도에 곱하는 값.
+const SHOES = { t1: { name: '가벼운 신발', tier: 1, price: 300, mult: 1.25 }, t2: { name: '바람 신발', tier: 2, price: 1000, mult: 1.5 }, t3: { name: '별빛 신발', tier: 3, price: 3000, mult: 1.8 } };
+const walkSpeed = () => BASE_SPEED * (SHOES[G.save.shoes.on] ? SHOES[G.save.shoes.on].mult : 1);
 
 const dayKey = (now = Date.now()) => new Date(now + 4 * 3600000).toISOString().slice(0, 10); // 매일 오전 5시(한국 시간)에 바뀜
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -138,7 +141,7 @@ let G = null; // 열려 있는 동안만 존재
 let opening = false, worldCache = null; // 마을 지도는 한 번만 만든다
 
 function defaults() {
-  return { id: SAVE_ID, v: 1, name: '보호자', look: { ...DEFAULT_LOOK }, petLooks: {}, setup: false, x: null, y: null, dir: 'down', companionId: null, bag: { flower: 0, berry: 0, stick: 0, gem: 0 }, gathered: {}, owned: { cushion: 0, pot: 0, bench: 0 }, placed: [], purse: 0, fish: {}, farm: null, audio: null, looksOwned: {}, petPos: {}, seenHelp: false };
+  return { id: SAVE_ID, v: 1, name: '보호자', look: { ...DEFAULT_LOOK }, petLooks: {}, setup: false, x: null, y: null, dir: 'down', companionId: null, bag: { flower: 0, berry: 0, stick: 0, gem: 0 }, gathered: {}, owned: { cushion: 0, pot: 0, bench: 0 }, placed: [], purse: 0, fish: {}, farm: null, audio: null, looksOwned: {}, shoes: { owned: {}, on: null }, petPos: {}, seenHelp: false };
 }
 function sanitizeSave(raw) {
   const d = defaults(), s = { ...d, ...(raw || {}) };
@@ -153,7 +156,8 @@ function sanitizeSave(raw) {
   s.petPos = s.petPos && typeof s.petPos === 'object' ? s.petPos : {};
   s.purse = n(s.purse); s.lastVisit = Number.isFinite(s.lastVisit) ? s.lastVisit : 0;
   s.fish = Object.fromEntries(Object.keys(FISH).map(k => [k, n(s.fish && s.fish[k])]));
-  s.farm = sanitizeFarm(s.farm); s.audio = sanitizeAudio(s.audio); s.looksOwned = Object.fromEntries(Object.keys(LOOK_PRICES).filter(k => s.looksOwned && s.looksOwned[k] === true).map(k => [k, true]));
+  s.farm = sanitizeFarm(s.farm);
+  { const own = Object.fromEntries(Object.keys(SHOES).filter(k => s.shoes && s.shoes.owned && s.shoes.owned[k] === true).map(k => [k, true])); s.shoes = { owned: own, on: s.shoes && own[s.shoes.on] ? s.shoes.on : null }; } s.audio = sanitizeAudio(s.audio); s.looksOwned = Object.fromEntries(Object.keys(LOOK_PRICES).filter(k => s.looksOwned && s.looksOwned[k] === true).map(k => [k, true]));
   for (const l of Object.values(s.petLooks || {})) if (l && LOOK_PRICES['acc:' + l.acc]) s.looksOwned['acc:' + l.acc] = true; // 이미 쓰던 장식은 그대로 내 것
   return s;
 }
@@ -329,7 +333,7 @@ function updatePlayer(dt) {
   const p = G.player, [vx, vy] = moveVec(), len = Math.hypot(vx, vy);
   p.moving = len > .12;
   if (p.moving) {
-    const sp = WALK * Math.min(1, len);
+    const sp = walkSpeed() * Math.min(1, len);
     const mx = vx * sp * dt, my = vy * sp * dt;
     const ok = tryMove(p, mx, my, 5, 4);
     p.dir = dirOf(vx, vy, p.dir);
@@ -358,7 +362,7 @@ function updatePets(dt) {
       pet.state = 'follow';
       if (dist > 300) { const [nx, ny] = findFree(pl.x - 12, pl.y + 6, 6, 4); pet.x = nx; pet.y = ny; }
       const off = { left: [14, 2], right: [-14, 2], up: [0, 14], down: [0, -12] }[pl.dir];
-      if (dist > 30) go(pl.x + off[0], pl.y + off[1], dist > 70 ? WALK * 1.08 : WALK * .85, 4);
+      if (dist > 30) go(pl.x + off[0], pl.y + off[1], dist > 70 ? walkSpeed() * 1.12 : walkSpeed() * .85, 4);
       else if (dist < 14) go(pet.x - dxp, pet.y - dyp, 20, 1);
       else pet.dir = dirOf(dxp, dyp, pet.dir);
       if (pet.stuck > 1.2) { const [nx, ny] = findFree(pl.x, pl.y + 8, 6, 4); pet.x = nx; pet.y = ny; pet.stuck = 0; }
@@ -729,11 +733,12 @@ function updateTags(cx, cy) {
 function frame(ts) {
   if (!G || G.closing) return;
   if (!G.last) G.last = ts;
-  const dt = clamp((ts - G.last) / 1000, 0, .05); G.last = ts; // 시계가 거꾸로 가도 음수가 되지 않게
+  const dt = clamp((ts - G.last) / 1000, 0, .1); G.last = ts; // 시계가 거꾸로 가도 음수가 되지 않게
   if (!document.hidden && !G.portrait) {
    try {
     G.t += dt;
-    updatePlayer(dt); updatePets(dt); updateParticles(dt); updateFishing(dt);
+    const steps = Math.ceil(dt / .034); for (let i = 0; i < steps; i++) { updatePlayer(dt / steps); updatePets(dt / steps); } // 프레임이 느려도 같은 속도·충돌 유지
+    updateParticles(dt); updateFishing(dt);
     // 카메라
     const tx = clamp(G.player.x - G.vw / 2, 0, GW - G.vw), ty = clamp(G.player.y - G.vh * .58, 0, GH - G.vh);
     G.cam.x = tx; G.cam.y = ty;
@@ -904,6 +909,7 @@ function openBag() {
     ...Object.keys(ITEMS).map(k => h('div', { class: 'vg-cell' }, h('img', { src: itemIconURL(k), alt: '' }), h('b', {}, ITEMS[k].name), h('span', {}, `${G.save.bag[k]}개`))),
     ...Object.keys(FURN).map(k => h('div', { class: 'vg-cell' }, h('img', { src: furnIcon(k), alt: '' }), h('b', {}, FURN[k].name), h('span', {}, `보관 ${G.save.owned[k]} · 정원 ${G.save.placed.filter(p => p.type === k).length}`))));
   for (const [id, f] of Object.entries(FISH)) if (G.save.fish[id]) grid.append(h('div', { class: 'vg-cell' }, h('img', { src: fishIcon(id), alt: '' }), h('b', {}, f.name), h('span', {}, `${TIERS[f.tier]} · ${G.save.fish[id]}마리`)));
+  for (const [id, sh] of Object.entries(SHOES)) if (G.save.shoes.owned[id]) grid.append(h('div', { class: 'vg-cell' }, h('img', { src: shoeIcon(sh.tier), alt: '' }), h('b', {}, sh.name), h('span', {}, G.save.shoes.on === id ? `신는 중 · ${sh.mult}배` : '보유 (상점에서 신기)')));
   for (const [id, c] of Object.entries(CROPS)) { const F = G.save.farm; if (F.crops[id]) grid.append(h('div', { class: 'vg-cell' }, h('img', { src: cropIcon(id), alt: '' }), h('b', {}, c.name), h('span', {}, `수확 ${F.crops[id]}개`))); if (F.seeds[id]) grid.append(h('div', { class: 'vg-cell' }, h('img', { src: cropIcon(id), alt: '' }), h('b', {}, `${c.name} 씨앗`), h('span', {}, `${F.seeds[id]}개`))); }
   modal('가방', h('div', {}, grid, h('p', { class: 'vg-note' }, '가구는 아래 칸에서 골라 정원에 놓아요. 채집한 물건은 광장 상점에서 팔 수 있어요.')), { wide: true });
 }
@@ -923,6 +929,13 @@ function openSettings() {
     h('button', { class: 'vg-btn', onclick: () => { G.modal && G.modal.close(); showHelp(); } }, '도움말'),
     h('button', { class: 'vg-btn danger', onclick: () => closeVillage() }, '마을에서 나가기')));
 }
+const shoeIcon = tier => memoC('shoe' + tier, () => iconURL((() => { const p = new Pix(18, 14), c = ['#c98a52', '#4f8fe0', '#f0a020'][tier - 1]; p.poly([[2, 4], [9, 4], [10, 8], [16, 9], [16, 12], [2, 12]], c); p.rect(2, 11, 14, 2, '#5a3a1e'); p.rect(3, 5, 5, 1, '#fff'); if (tier > 1) p.poly([[0, 3], [4, 4], [0, 6]], '#fff'); if (tier > 2) p.set(14, 8, '#fff'); p.bevel(.15, .2).outline(.55); return p.done(); })(), 3));
+function shoeRow(id, sh, redraw) {
+  const S = G.save.shoes, own = S.owned[id], on = S.on === id;
+  const btn = !own ? h('button', { class: 'vg-btn small', onclick: async () => { if (G.save.shoes.owned[id]) { toast('이미 가지고 있어요'); return; } if (!(await spend(sh.price))) { toast('코인이 부족해요'); return; } G.save.shoes.owned[id] = true; G.save.shoes.on = id; G.dirty = true; await persist(); paintHud(); toast(`${sh.name}을 샀고 바로 신었어요!`); redraw(); } }, h('img', { src: pxIcon('coin'), alt: '' }), sh.price.toLocaleString('ko-KR'))
+    : h('button', { class: 'vg-btn small', onclick: async () => { G.save.shoes.on = on ? null : id; G.dirty = true; await persist(); toast(on ? '신발을 벗었어요 (기본 속도)' : `${sh.name}을 신었어요`); redraw(); } }, on ? '벗기' : '신기');
+  return h('div', { class: 'vg-row' }, h('img', { src: shoeIcon(sh.tier), alt: '' }), h('div', { class: 'vg-row-t' }, h('b', {}, `${sh.name} ${sh.tier}단계`), h('span', {}, `속도 ${sh.mult}배 · ${own ? (on ? '신는 중' : '보유') : '미보유'}`)), btn);
+}
 function openShop() {
   let tab = 'buy';
   const body = h('div', {});
@@ -936,6 +949,7 @@ function openShop() {
       h('button', { class: 'vg-btn small', disabled: !G.save.bag[id], onclick: async () => { const n = G.save.bag[id]; if (!n) return; G.save.bag[id] = 0; earn(n * it.sell); await persist(); toast(`${it.name} ${n}개를 팔아 ${n * it.sell}코인을 받았어요`); G.hotKey = ''; paintHud(); draw(); } }, '모두 팔기')));
     if (tab === 'sell') for (const [id, f] of Object.entries(FISH)) if (G.save.fish[id]) rows.push(h('div', { class: 'vg-row' }, h('img', { src: fishIcon(id), alt: '' }), h('div', { class: 'vg-row-t' }, h('b', {}, f.name), h('span', {}, `${TIERS[f.tier]} · ${G.save.fish[id]}마리 · 개당 ${f.price}코인`)),
       h('button', { class: 'vg-btn small', onclick: async () => { const n = G.save.fish[id]; if (!n) return; G.save.fish[id] = 0; earn(n * f.price); await persist(); toast(`${f.name} ${n}마리를 팔아 ${n * f.price}코인을 받았어요`); G.hotKey = ''; paintHud(); draw(); } }, '모두 팔기')));
+    if (tab === 'buy') for (const [id, sh] of Object.entries(SHOES)) rows.push(shoeRow(id, sh, draw));
     if (tab === 'buy') for (const [id, c] of Object.entries(CROPS)) rows.push(h('div', { class: 'vg-row' }, h('img', { src: cropIcon(id), alt: '' }), h('div', { class: 'vg-row-t' }, h('b', {}, `${c.name} 씨앗`), h('span', {}, `${c.rare ? `약 ${c.min / 1440}일 · 매일 물` : `약 ${c.min}분 · 물 한 번`} · 수확 ${c.sell}코인 · 보유 ${G.save.farm.seeds[id]}`)),
       ...[1, 5].map(q => h('button', { class: 'vg-btn small', onclick: async () => { if (!(await spend(c.seed * q))) { toast('코인이 부족해요'); return; } G.save.farm.seeds[id] += q; G.save.farm.sel = G.save.farm.sel || id; G.dirty = true; await persist(); G.hotKey = ''; paintHud(); toast(`${c.name} 씨앗 ${q}개를 샀어요`); draw(); } }, h('img', { src: pxIcon('coin'), alt: '' }), `${q}개 ${c.seed * q}`))));
     if (tab === 'sell') for (const [id, c] of Object.entries(CROPS)) if (G.save.farm.crops[id]) rows.push(h('div', { class: 'vg-row' }, h('img', { src: cropIcon(id), alt: '' }), h('div', { class: 'vg-row-t' }, h('b', {}, c.name), h('span', {}, `${G.save.farm.crops[id]}개 · 개당 ${c.sell}코인`)),
