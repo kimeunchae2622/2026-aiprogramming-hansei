@@ -3,7 +3,7 @@
 const CACHE = 'pet-memories-v15';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
-  'js/app.js', 'js/db.js', 'js/util.js', 'js/backup.js', 'js/map.js', 'js/care.js', 'js/character.js', 'js/icons.js', 'js/theme.js', 'js/room.js', 'js/items.js', 'css/game.css', 'js/game/village.js', 'js/game/world.js', 'js/game/props.js', 'js/game/sprites.js', 'js/game/pixel.js', 'js/game/audio.js', 'js/game/creator.js',
+  'js/app.js', 'js/db.js', 'js/util.js', 'js/backup.js', 'js/map.js', 'js/care.js', 'js/character.js', 'js/icons.js', 'js/theme.js', 'js/room.js', 'js/items.js', 'css/game.css', 'js/game/village.js', 'js/game/world.js', 'js/game/props.js', 'js/game/sprites.js', 'js/game/pixel.js', 'js/game/audio.js', 'js/game/winter.js', 'js/game/creator.js',
 ];
 
 self.addEventListener('install', e => {

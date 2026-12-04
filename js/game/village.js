@@ -4,6 +4,7 @@ import { h } from '../util.js';
 import { Pix, iconURL, rng } from './pixel.js';
 import * as P from './props.js';
 import { startAudio, stopAudio, setZone, setAudio, getAudio, sanitizeAudio, suspendAudio, resumeAudio, sfx } from './audio.js';
+import { WINTER, makeFlakes, stepFlakes } from './winter.js';
 import { buildWorld, boxFree, zoneAt, TS, GW, GH, GARDEN, FARM } from './world.js';
 import { playerFrame, petFrame, playerFace, CHAR_SCALE, DEFAULT_LOOK, normLook, normPetLook, LOOK_PRICES } from './sprites.js';
 import { runCreator } from './creator.js';
@@ -692,12 +693,15 @@ function render() {
   // 굴뚝 연기
   for (const sm of world.smoke) for (let i = 0; i < 5; i++) { const ph = ((G.t * .25 + i / 5) % 1), x = sm.x + Math.sin(ph * 6 + i) * 4 + ph * 8, y = sm.y - ph * 26; g.globalAlpha = (1 - ph) * .7; g.fillStyle = '#ffffff'; g.fillRect(Math.round(x - 2 - ph * 3), Math.round(y), 4 + ph * 6, 3 + ph * 3); }
   g.globalAlpha = 1;
+  if (WINTER) G.petals = []; // 겨울에는 벚꽃잎 대신 눈
   // 벚꽃잎
   for (const p of G.petals || []) { g.globalAlpha = Math.min(1, (p.life - p.age) * 1.2); g.fillStyle = p.c; g.fillRect(Math.round(p.x), Math.round(p.y), 2, 2); g.fillRect(Math.round(p.x) + 1, Math.round(p.y) + 1, 1, 1); }
   g.globalAlpha = 1;
   // 효과 (하트·반짝임·글자)
   for (const p of G.particles) { if (p.age < 0) continue; g.globalAlpha = Math.min(1, (p.life - p.age) * 2); if (p.kind === 'heart') drawSpr(g, heartSpr(), p.x, p.y); else if (p.kind === 'spark') drawSpr(g, sparkSpr(), p.x, p.y); else if (p.kind === 'dust') { g.globalAlpha *= .5; g.fillStyle = '#f3ead2'; const sz = 2 + Math.floor(p.age * 4); g.fillRect(Math.round(p.x - sz / 2), Math.round(p.y - sz / 2), sz, sz - 1); } }
   g.globalAlpha = 1;
+  // 크리스마스 불빛(깜빡임)
+  if (WINTER && !G.indoor) for (const l of world.xmas) { if (l.x < cx - 8 || l.x > cx + vw + 8 || l.y < cy - 8 || l.y > cy + vh + 8) continue; const on = Math.sin(G.t * 3 + l.ph) > -.35; g.fillStyle = on ? l.c : '#6a5a50'; g.fillRect(Math.round(l.x), Math.round(l.y), 2, 2); if (on) { g.globalAlpha = .28; g.fillRect(Math.round(l.x) - 1, Math.round(l.y) - 1, 4, 4); g.globalAlpha = 1; } }
   // 밤 / 저녁 색감 + 등불
   const night = nightAmount();
   if (night > 0) {
@@ -709,6 +713,8 @@ function render() {
     for (const l of [...world.lamps, ...world.glows, ...placedGlows]) { if (l.x < cx - 60 || l.x > cx + vw + 60 || l.y < cy - 60 || l.y > cy + vh + 60) continue; const gr = g.createRadialGradient(l.x, l.y, 0, l.x, l.y, l.r); gr.addColorStop(0, `rgba(255,205,110,${.55 * night})`); gr.addColorStop(1, 'rgba(255,205,110,0)'); g.fillStyle = gr; g.fillRect(l.x - l.r, l.y - l.r, l.r * 2, l.r * 2); }
     g.globalCompositeOperation = 'source-over';
   } else if (new Date().getHours() === 17) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgba(255,150,70,.1)'; g.fillRect(0, 0, G.cv.width, G.cv.height); }
+  // 눈송이 (화면 좌표, 최대 70개)
+  if (WINTER && !G.indoor && G.flakes) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#ffffff'; g.globalAlpha = .85; const sz = Math.max(3, Math.round(sc * 1.6)); for (const f of G.flakes) { const fx = Math.round(f.x * G.cv.width), fy = Math.round(f.y * G.cv.height), z = sz * f.s; g.fillStyle = '#8fb4dc'; g.fillRect(fx - 1, fy - 1, z + 2, z + 2); g.fillStyle = '#ffffff'; g.fillRect(fx, fy, z, z); } g.globalAlpha = 1; g.setTransform(sc, 0, 0, sc, -ox, -oy); }
   // 떠오르는 글자 (DOM 대신 캔버스 위에 또렷하게)
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.font = `bold ${Math.round(5 * sc)}px sans-serif`; g.textAlign = 'center';
@@ -738,7 +744,7 @@ function frame(ts) {
    try {
     G.t += dt;
     const steps = Math.ceil(dt / .034); for (let i = 0; i < steps; i++) { updatePlayer(dt / steps); updatePets(dt / steps); } // 프레임이 느려도 같은 속도·충돌 유지
-    updateParticles(dt); updateFishing(dt);
+    updateParticles(dt); updateFishing(dt); if (WINTER && !G.indoor) { G.flakes = G.flakes || makeFlakes(); stepFlakes(G.flakes, dt); }
     // 카메라
     const tx = clamp(G.player.x - G.vw / 2, 0, GW - G.vw), ty = clamp(G.player.y - G.vh * .58, 0, GH - G.vh);
     G.cam.x = tx; G.cam.y = ty;

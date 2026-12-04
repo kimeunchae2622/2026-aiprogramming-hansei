@@ -453,3 +453,33 @@ export function flowerBasket() {
     p.poly([[2, 11], [16, 11], [14, 18], [4, 18]], '#d9a860'); p.rect(2, 11, 14, 2, '#eac07a'); for (let x = 4; x < 15; x += 3) p.rect(x, 13, 1, 5, '#b07a40');
   }, { ay: H - 2 });
 }
+
+/* ---- 크리스마스 장식 ---- */
+export function xmasTree() {
+  const W = 56, H = 84;
+  return mk(W, H, p => {
+    p.rect(25, 70, 6, 12, '#7a4a2a');
+    [[28, 56, 24, 22, '#2f8f4a'], [28, 42, 20, 18, '#3aa85a'], [28, 29, 15, 16, '#4cbd6a'], [28, 17, 10, 13, '#5fd07c']].forEach(([cx, cy, rx, ry, c]) => p.poly([[cx, cy - ry], [cx + rx, cy + ry * .45], [cx - rx, cy + ry * .45]], c));
+    for (const [x, y] of [[16, 62], [38, 64], [22, 48], [34, 50], [28, 36], [24, 26], [31, 23]]) p.disc(x, y, 1.9, ['#ff4f6a', '#ffd23f', '#6aa8ff', '#fff'][(x + y) % 4]);
+    for (const [x, y, w] of [[10, 52, 20], [30, 60, 22], [14, 40, 14], [26, 30, 12]]) p.rect(x, y, w, 2, '#f4f8ff');
+    p.poly([[28, 0], [31, 6], [37, 6], [32, 10], [34, 16], [28, 12], [22, 16], [24, 10], [19, 6], [25, 6]], '#ffd84a');
+  }, { ay: H - 2 });
+}
+export function giftBox(c = '#e5384b') {
+  return mk(14, 14, p => { p.rect(1, 4, 12, 9, c); p.rect(1, 4, 12, 2, lighten(c, .3)); p.rect(6, 4, 2, 9, '#ffe27a'); p.rect(1, 8, 12, 2, '#ffe27a'); p.disc(5, 3, 2, '#ffe27a'); p.disc(9, 3, 2, '#ffe27a'); }, { ay: 12 });
+}
+export function wreath() {
+  return mk(18, 18, p => {
+    p.disc(9, 9, 8, '#2f8f4a'); p.disc(9, 9, 4.2, '#9a5f35'); p.rect(5, 1, 8, 1, '#4cbd6a');
+    for (const [x, y] of [[3, 7], [15, 8], [9, 2], [6, 14], [13, 14]]) { p.disc(x, y, 1.5, '#e5384b'); }
+    p.poly([[9, 15], [4, 18], [8, 16]], '#e5384b'); p.poly([[9, 15], [14, 18], [10, 16]], '#e5384b'); p.disc(9, 15, 1.5, '#b82040');
+  }, { ay: 16 });
+}
+export function snowman() {
+  return mk(22, 34, p => {
+    p.disc(11, 25, 8, '#f4f8ff'); p.disc(11, 14, 6, '#ffffff'); p.disc(11, 6, 4.6, '#ffffff');
+    p.rect(8, 5, 1, 1, '#2a1c18'); p.rect(13, 5, 1, 1, '#2a1c18'); p.poly([[11, 7], [16, 8], [11, 9]], '#ff9f43');
+    p.rect(7, 1, 8, 2, '#3a3744'); p.rect(9, -1, 4, 3, '#3a3744'); p.rect(6, 10, 10, 2, '#e5384b'); p.rect(14, 11, 2, 6, '#e5384b');
+    for (const y of [15, 19, 23]) p.set(11, y, '#3a3744');
+  }, { ay: 32 });
+}

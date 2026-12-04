@@ -2,6 +2,7 @@
 // 항상 같은 난수 씨앗으로 만들기 때문에 접속할 때마다 마을이 똑같다.
 import { Pix, rng, rgb, mix, darken, lighten } from './pixel.js';
 import * as PP from './props.js';
+import { WINTER, winterizeWorld } from './winter.js';
 
 // 같은 인자로 부르면 같은 그림을 돌려준다 (나무 수백 그루를 매번 새로 그리지 않도록)
 const spriteCache = new Map();
@@ -374,6 +375,18 @@ export function buildWorld() {
     }
   });
   world.pathMask = pathMask;
+  world.xmas = [];
+  if (WINTER) {
+    winterizeWorld(world); // 먼저 눈 색으로 바꾼 뒤, 크리스마스 장식은 원래 색 그대로 얹는다
+    const tree = add(PP.xmasTree(), 60.2, 50.2, { col: [-10, -6, 10, 0], kind: 'xmas' });
+    world.glows.push({ x: tree.x, y: tree.y - 40, r: 44 });
+    for (let i = 0; i < 14; i++) { const a = i * 1.9, rr = 5 + (i % 5) * 4.4; world.xmas.push({ x: tree.x + Math.sin(a) * rr * (1 - (i % 5) * .13), y: tree.y - 14 - (i % 5) * 11 - Math.abs(Math.cos(a)) * 6, ph: i * .9, c: ['#ff4f6a', '#ffd23f', '#6aa8ff', '#7be07b'][i % 4] }); }
+    add(PP.giftBox('#e5384b'), 58.6, 50.7, { sort: 2 }); add(PP.giftBox('#3f8fe0'), 61.8, 50.9, { sort: 2 }); add(PP.giftBox('#3fb06a'), 62.4, 50.3, { sort: 1 });
+    add(PP.snowman(), 40.6, 49.6, { col: [-6, -4, 6, 0], kind: 'prop' });
+    add(PP.wreath(), 17.5, 45.45, { sort: 40 });
+    const hs = world.objects.find(o => o.kind === 'house');
+    if (hs) for (let i = 0; i < 12; i++) world.xmas.push({ x: hs.x - 44 + i * 8, y: hs.y - 44 + Math.abs(i - 5.5) * .6, ph: i * .7, c: ['#ff4f6a', '#ffd23f', '#6aa8ff', '#7be07b'][i % 4] });
+  }
   world.objects.sort((a, b) => a.sy - b.sy);
   world.spawn = { x: T(17.5), y: T(51.4) };
   return world;
