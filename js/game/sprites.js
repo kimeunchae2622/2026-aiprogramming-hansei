@@ -27,6 +27,7 @@ const P_W = 52, P_H = 72, P_AX = 26, P_AY = 66;
 
 // 주인공 외형 선택지 (나중에 의상·액세서리를 같은 방식으로 늘릴 수 있다)
 export const LOOKS = {
+  body: { girl: { name: '여자' }, boy: { name: '남자' } },
   style: { short: { name: '짧은 머리' }, long: { name: '긴 머리' }, tied: { name: '묶은 머리' } },
   hair: { black: { name: '검정', hair: '#3b3340', hairD: '#241d29', hairL: '#6a5d78' }, brown: { name: '갈색', hair: '#8c5232', hairD: '#5f3520', hairL: '#b87a4a' }, lightbrown: { name: '밝은 갈색', hair: '#b98350', hairD: '#8a5a30', hairL: '#dcae7c' }, blonde: { name: '금발', hair: '#d9a441', hairD: '#a8751f', hairL: '#f2cd7a' } },
   skin: { fair: { name: '하얀', skin: '#ffe9d6', skinD: '#f1c9aa' }, light: { name: '밝은', skin: '#ffe1c2', skinD: '#efb994' }, tan: { name: '구릿빛', skin: '#e8b88a', skinD: '#c98f62' }, deep: { name: '짙은', skin: '#b9774f', skinD: '#965a37' } },
@@ -36,7 +37,7 @@ export const LOOKS = {
   gcolor: { black: { name: '검정', gl: '#2b2733' }, gray: { name: '회색', gl: '#8d939c' }, brown: { name: '갈색', gl: '#7a4a2b' } },
   dress: { pink: { name: '분홍', dress: '#e65b73', dressD: '#b9405a', dressL: '#f78ca1' }, blue: { name: '파랑', dress: '#4f8fe0', dressD: '#346cb8', dressL: '#86b6f2' }, green: { name: '초록', dress: '#4fae6a', dressD: '#358a4e', dressL: '#85d09b' }, yellow: { name: '노랑', dress: '#f0b429', dressD: '#c4881a', dressL: '#f8d36a' } },
 };
-export const DEFAULT_LOOK = { style: 'long', hair: 'brown', skin: 'light', glasses: 'none', gcolor: 'black', dress: 'pink', outfit: 'basic', head: 'straw' };
+export const DEFAULT_LOOK = { style: 'long', hair: 'brown', skin: 'light', glasses: 'none', gcolor: 'black', dress: 'pink', outfit: 'basic', head: 'straw', body: 'girl' };
 export const normLook = l => { const o = { ...DEFAULT_LOOK }; for (const k of Object.keys(DEFAULT_LOOK)) if (l && LOOKS[k] && LOOKS[k][l[k]]) o[k] = l[k]; return o; };
 const lookKey = l => { const n = normLook(l); return Object.keys(DEFAULT_LOOK).map(k => n[k]).join('-'); };
 const palette = l => { const n = normLook(l); return { ...BASE, ...LOOKS.hair[n.hair], ...LOOKS.dress[n.dress], ...(LOOKS.outfit[n.outfit].pal || {}), ...LOOKS.skin[n.skin], gl: LOOKS.gcolor[n.gcolor].gl }; };
@@ -96,9 +97,20 @@ function flowersAt(p, x, y) {
   }
 }
 
+// 남자 캐릭터: 윗옷 + 바지 (치마 대신). 윗옷 색은 '옷' 색을 그대로 쓴다.
+function boyBody(p, view, y0, lift) {
+  const side = view === 'side', x0 = side ? 19 : 17, x1 = side ? 33 : 35;
+  p.poly([[x0, 40 + y0], [x1, 40 + y0], [x1 + 1, 55 + y0], [x0 - 1, 55 + y0]], C.dress);
+  p.poly([[x0 + 2, 42 + y0], [x1 - 2, 42 + y0], [x1 - 2, 53 + y0], [x0 + 1, 53 + y0]], C.dressL);
+  p.rect(x0 - 1, 54 + y0, x1 - x0 + 3, 2, '#3a2f2a');
+  if (side) { p.rect(20, 56 + y0, 13, 6 - (lift[0] ? 1 : 0), C.pants); p.rect(20, 56 + y0, 3, 6, C.pantsD); }
+  else { p.rect(x0, 56 + y0, 8, 6 - lift[0], C.pants); p.rect(x0 + 10, 56 + y0, 8, 6 - lift[1], C.pants); p.rect(x0 + 7, 56 + y0, 1, 5, C.pantsD); p.rect(x0 + 10, 56 + y0, 1, 5, C.pantsD); p.rect(x0, 56 + y0, 8, 1, C.pantsL); p.rect(x0 + 10, 56 + y0, 8, 1, C.pantsL); }
+  if (view === 'front') { p.rect(21, 40 + y0, 10, 3, C.white); p.set(26, 46 + y0, C.dressD); p.set(26, 50 + y0, C.dressD); p.rect(29, 46 + y0, 4, 4, C.dressD); }
+}
 function player(dir, frame, look) {
   C = palette(look);
-  const { style: hs, glasses: gl, head } = normLook(look); HEAD = head;
+  const nl = normLook(look), { glasses: gl, head } = nl; HEAD = head; const BOY = nl.body === 'boy'; const hs = BOY && nl.style === 'long' ? 'short' : nl.style;
+  if (BOY) C = { ...C, pants: '#41507c', pantsD: '#2f3a5c', pantsL: '#5a6a98' };
   const p = new Pix(P_W, P_H);
   const walk = frame === 1 || frame === 2;
   const bob = walk ? -1 : 0;
@@ -126,6 +138,7 @@ function player(dir, frame, look) {
     if (hs === 'long') { p.ell(26, 38 + y0, 16.5, 16, C.hair); hairWaves(p, 11, 41, 52 + y0, 6, C.hair); } else { p.ell(26, 31 + y0, 15, 10, C.hair); if (hs === 'tied') { p.ell(8, 43 + y0, 4.2, 8, C.hair); p.ell(44, 43 + y0, 4.2, 8, C.hair); p.disc(9, 35 + y0, 2.4, C.rib); p.disc(43, 35 + y0, 2.4, C.rib); } }
     boots();
     // 원피스 + 앞치마
+    if (BOY) boyBody(p, 'front', y0, lift); else {
     p.poly([[18, 40 + y0], [34, 40 + y0], [38, 47 + y0], [43, 60], [9, 60], [14, 47 + y0]], C.dress);
     p.poly([[20, 42 + y0], [32, 42 + y0], [35, 49 + y0], [38, 59], [14, 59], [17, 49 + y0]], C.dressL);
     p.rect(21, 42 + y0, 10, 8, C.dress); p.rect(20, 39 + y0, 3, 5, C.dress); p.rect(29, 39 + y0, 3, 5, C.dress);
@@ -134,6 +147,7 @@ function player(dir, frame, look) {
     p.rect(30, 51 + y0, 8, 6, C.dressD); p.rect(30, 51 + y0, 8, 1, C.dressL); p.rect(31, 55 + y0, 6, 1, C.dress);
     p.set(26, 46 + y0, '#ffd24a'); p.set(26, 50 + y0, '#ffd24a');
     p.poly([[22, 38 + y0], [30, 38 + y0], [26, 44 + y0]], C.white);
+    }
     // 소매와 팔
     for (const [x, a] of [[12, arm[0]], [40, arm[1]]]) {
       p.ell(x, 43 + y0, 6, 5.4, C.white); p.ell(x, 45 + y0, 5.4, 3, C.whiteD); p.ell(x - 1, 41 + y0, 4, 2.4, '#fff');
@@ -155,26 +169,30 @@ function player(dir, frame, look) {
     const sl = hs === 'long' ? 22 : hs === 'tied' ? 11 : 9; p.rect(11, 25 + y0, 4, sl, C.hair); p.rect(37, 25 + y0, 4, sl, C.hair);
     for (const [x1, y1, x2, y2] of [[16, 23, 14, 34], [23, 22, 21, 30], [34, 23, 36, 33], ...(hs === 'long' ? [[13, 36, 13, 46], [39, 36, 39, 46]] : [])]) p.line(x1, y1 + y0, x2, y2 + y0, C.hairL);
     hatBlock(p, 26, 19 + y0);
-    if (HEAD === 'straw') { bowAt(p, 12, 18 + y0, .8); flowersAt(p, 10, 12 + y0); }
+    if (HEAD === 'straw' && !BOY) { bowAt(p, 12, 18 + y0, .8); flowersAt(p, 10, 12 + y0); }
   } else if (dir === 'up') {
     if (hs === 'long') { p.ell(26, 38 + y0, 17, 19, C.hair); hairWaves(p, 11, 41, 55 + y0, 6, C.hair); for (const [x1, y1, x2, y2] of [[18, 30, 17, 52], [26, 28, 26, 54], [34, 30, 35, 52]]) p.line(x1, y1 + y0, x2, y2 + y0, C.hairL); } else { p.ell(26, 31 + y0, 16, 12, C.hair); if (hs === 'tied') { p.ell(12, 44 + y0, 4.4, 9, C.hair); p.ell(40, 44 + y0, 4.4, 9, C.hair); p.disc(12, 35 + y0, 2.4, C.rib); p.disc(40, 35 + y0, 2.4, C.rib); } }
     boots();
+    if (BOY) boyBody(p, 'back', y0, lift); else {
     p.poly([[18, 41 + y0], [34, 41 + y0], [38, 48 + y0], [43, 60], [9, 60], [14, 48 + y0]], C.dress);
     p.rect(9, 57, 34, 3, C.dressD); for (let x = 10; x < 43; x += 3) p.disc(x, 61, 1.9, C.white);
     bowAt(p, 26, 50 + y0, 1.2);
+    }
     for (const [x, a] of [[12, arm[1]], [40, arm[0]]]) { p.ell(x, 43 + y0, 6, 5.4, C.white); p.ell(x, 45 + y0, 5.4, 3, C.whiteD); p.rect(x - 2, 47 + y0, 4, 6 + a, C.skin); p.disc(x, 54 + y0 + a, 2.6, C.skin); }
     p.ell(26, 27 + y0, 14, 11, C.hair);
     hatBlock(p, 26, 19 + y0);
-    if (HEAD === 'straw') { bowAt(p, 26, 22 + y0, 1.5); flowersAt(p, 40, 12 + y0); }
+    if (HEAD === 'straw' && !BOY) { bowAt(p, 26, 22 + y0, 1.5); flowersAt(p, 40, 12 + y0); }
   } else { // left
     p.ell(32, 30 + y0, 11, 11, C.hair);
     if (hs === 'long') { p.ell(34, 38 + y0, 8.5, 17, C.hair); hairWaves(p, 27, 40, 52 + y0, 4, C.hair); p.line(33, 30 + y0, 35, 50 + y0, C.hairL); } else if (hs === 'tied') { p.ell(40, 40 + y0, 4.6, 9, C.hair); p.disc(39, 32 + y0, 2.4, C.rib); }
     boots(true);
+    if (BOY) boyBody(p, 'side', y0, lift); else {
     p.poly([[19, 41 + y0], [32, 41 + y0], [38, 60], [14, 60]], C.dress);
     p.poly([[21, 43 + y0], [31, 43 + y0], [35, 59], [17, 59]], C.dressL);
     p.rect(14, 57, 24, 3, C.dressD); for (let x = 15; x < 38; x += 3) p.disc(x, 61, 1.9, C.white);
     p.rect(27, 51 + y0, 7, 5, C.dressD); p.set(22, 46 + y0, '#ffd24a');
     p.poly([[21, 39 + y0], [26, 39 + y0], [22, 44 + y0]], C.white);
+    }
     const a = frame === 1 ? -3 : frame === 2 ? 3 : 0;
     p.ell(25 + a * .3, 44 + y0, 5.6, 5.2, C.white); p.ell(25 + a * .3, 46 + y0, 5, 2.8, C.whiteD);
     p.rect(23 + a * .8, 48 + y0, 4, 6, C.skin); p.disc(25 + a, 55 + y0, 2.6, C.skin);
@@ -188,7 +206,7 @@ function player(dir, frame, look) {
     p.ell(27, 25 + y0, 13, 7, C.hair); p.poly([[14, 26 + y0], [20, 32 + y0], [26, 26 + y0]], C.hair); p.rect(28, 25 + y0, 8, 16, C.hair);
     p.line(20, 23 + y0, 18, 30 + y0, C.hairL);
     hatBlock(p, 26, 19 + y0, 0, true);
-    if (HEAD === 'straw') { bowAt(p, 42, 20 + y0, .9); flowersAt(p, 12, 13 + y0); }
+    if (HEAD === 'straw' && !BOY) { bowAt(p, 42, 20 + y0, .9); flowersAt(p, 12, 13 + y0); }
   }
   p.bevel(.14, .2).outline(.58);
   C = BASE;

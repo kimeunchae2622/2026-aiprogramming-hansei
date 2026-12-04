@@ -4,7 +4,7 @@ import { h } from '../util.js';
 import { iconURL } from './pixel.js';
 import { LOOKS, DEFAULT_LOOK, normLook, playerFrame, petFrame, PET_OPTS, normPetLook, LOOK_PRICES } from './sprites.js';
 
-const PLAYER_ROWS = [['style', '머리 모양'], ['hair', '머리색'], ['skin', '피부색'], ['glasses', '안경'], ['gcolor', '안경 색'], ['dress', '원피스 색'], ['outfit', '옷'], ['head', '모자·머리 장식']];
+const PLAYER_ROWS = [['body', '성별'], ['style', '머리 모양'], ['hair', '머리색'], ['skin', '피부색'], ['glasses', '안경'], ['gcolor', '안경 색'], ['dress', '옷 색'], ['outfit', '옷'], ['head', '모자·머리 장식']];
 const PET_ROWS = [['kind', '동물'], ['color', '털 색'], ['coat', '털 길이'], ['fur', '털 결'], ['pattern', '무늬'], ['eye', '눈'], ['nose', '코'], ['ear', '귀'], ['tail', '꼬리'], ['acc', '장식']];
 const swatch = v => v.hair || v.skin || v.gl || v.dress || null;
 
@@ -34,7 +34,7 @@ export function runCreator({ modal, save, pets, onDone, editing, buy, autosave }
     if (st.type === 'player') {
       title = '나는 어떤 모습일까요?';
       frames = [playerFrame('down', 0, draft.look), playerFrame('left', 1, draft.look), playerFrame('up', 0, draft.look)];
-      rows = PLAYER_ROWS.map(([k, label]) => chipRow(label, LOOKS[k], draft.look[k], id => { draft.look[k] = id; if (editing) { save.look = normLook(draft.look); autosave && autosave(); } draw(); }, k));
+      rows = PLAYER_ROWS.map(([k, label]) => chipRow(label, k === 'style' && draft.look.body === 'boy' ? Object.fromEntries(Object.entries(LOOKS.style).filter(([id]) => id !== 'long')) : LOOKS[k], draft.look[k], id => { draft.look[k] = id; if (k === 'body' && id === 'boy') { if (draft.look.style === 'long') draft.look.style = 'short'; if (draft.look.dress === 'pink') draft.look.dress = 'blue'; } if (editing) { save.look = normLook(draft.look); autosave && autosave(); } draw(); }, k));
     } else {
       const l = draft.pets[st.pet.id];
       title = `${st.pet.name}의 모습을 골라 주세요`;
