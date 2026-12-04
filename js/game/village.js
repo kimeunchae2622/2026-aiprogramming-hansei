@@ -564,7 +564,7 @@ async function enterHouse() {
   if (G.indoor || G.doorCd > 0 || G.modal) return;
   G.fishing = null; G.outWorld = G.world; G.world = G.inWorld || (G.inWorld = buildInterior()); G.indoor = true;
   const sp = G.world.spawn; G.player.x = sp.x; G.player.y = sp.y; G.player.dir = 'up'; resetInput(); placePets(sp.x, sp.y - 34);
-  G.doorCd = .8; G.zoneId = 'indoor'; showZone('우리 집'); setZone('home'); G.actKey = '@'; await persist();
+  G.doorCd = .8; G.zoneId = 'indoor'; showZone('우리 집'); setZone('house'); G.actKey = '@'; await persist();
 }
 async function exitHouse() {
   if (!G.indoor || G.doorCd > 0) return;
