@@ -3,6 +3,7 @@ import * as db from '../db.js';
 import { h } from '../util.js';
 import { Pix, iconURL, rng } from './pixel.js';
 import * as P from './props.js';
+import { startAudio, stopAudio, setZone, setAudio, getAudio, sanitizeAudio, suspendAudio, resumeAudio, sfx } from './audio.js';
 import { buildWorld, boxFree, zoneAt, TS, GW, GH, GARDEN, FARM } from './world.js';
 import { playerFrame, petFrame, playerFace, CHAR_SCALE, DEFAULT_LOOK, normLook, normPetLook } from './sprites.js';
 import { runCreator } from './creator.js';
@@ -132,7 +133,7 @@ let G = null; // 열려 있는 동안만 존재
 let opening = false, worldCache = null; // 마을 지도는 한 번만 만든다
 
 function defaults() {
-  return { id: SAVE_ID, v: 1, name: '보호자', look: { ...DEFAULT_LOOK }, petLooks: {}, setup: false, x: null, y: null, dir: 'down', companionId: null, bag: { flower: 0, berry: 0, stick: 0, gem: 0 }, gathered: {}, owned: { cushion: 0, pot: 0, bench: 0 }, placed: [], purse: 0, fish: {}, farm: null, petPos: {}, seenHelp: false };
+  return { id: SAVE_ID, v: 1, name: '보호자', look: { ...DEFAULT_LOOK }, petLooks: {}, setup: false, x: null, y: null, dir: 'down', companionId: null, bag: { flower: 0, berry: 0, stick: 0, gem: 0 }, gathered: {}, owned: { cushion: 0, pot: 0, bench: 0 }, placed: [], purse: 0, fish: {}, farm: null, audio: null, petPos: {}, seenHelp: false };
 }
 function sanitizeSave(raw) {
   const d = defaults(), s = { ...d, ...(raw || {}) };
@@ -147,7 +148,7 @@ function sanitizeSave(raw) {
   s.petPos = s.petPos && typeof s.petPos === 'object' ? s.petPos : {};
   s.purse = n(s.purse); s.lastVisit = Number.isFinite(s.lastVisit) ? s.lastVisit : 0;
   s.fish = Object.fromEntries(Object.keys(FISH).map(k => [k, n(s.fish && s.fish[k])]));
-  s.farm = sanitizeFarm(s.farm);
+  s.farm = sanitizeFarm(s.farm); s.audio = sanitizeAudio(s.audio);
   return s;
 }
 
@@ -156,6 +157,7 @@ const chars = () => G.ctx.state.characters;
 const wallet = () => G.save.purse + chars().reduce((a, c) => a + (c.coins || 0), 0);
 async function spend(n) {
   if (wallet() < n) return false;
+  sfx('coin');
   let left = n;
   const take = Math.min(G.save.purse, left); G.save.purse -= take; left -= take;
   for (const c of [...chars()].sort((a, b) => (b.coins || 0) - (a.coins || 0))) {
@@ -166,7 +168,7 @@ async function spend(n) {
   }
   G.dirty = true; return true;
 }
-const earn = n => { G.save.purse += n; G.dirty = true; };
+const earn = n => { G.save.purse += n; G.dirty = true; sfx('coin'); };
 
 /* ======================= 열기 / 닫기 ======================= */
 let escHandler = null, popHandler = null, pushed = false;
@@ -206,7 +208,7 @@ export async function openVillage(ctx) {
   try { history.pushState({ village: 1 }, ''); pushed = true; } catch { pushed = false; }
   popHandler = () => { if (!G || !pushed) return; if (G.modal) { G.modal.close(); try { history.pushState({ village: 1 }, ''); } catch { /* 무시 */ } return; } pushed = false; closeNow(); }; // 뒤로 가기: 열린 창부터 닫는다
   window.addEventListener('popstate', popHandler);
-  resize();
+  resize(); startAudio(G.save.audio);
   G.last = 0; G.raf = requestAnimationFrame(frame);
   // 오랜만에 오면 반려동물이 반갑게 다가온다 (배고픔·호감도 하락 같은 벌은 전혀 없음)
   if (G.save.lastVisit && Date.now() - G.save.lastVisit > 6 * 3600000) {
@@ -216,7 +218,7 @@ export async function openVillage(ctx) {
   if (!G.save.setup) openCreator(false); else if (!G.save.seenHelp) { G.save.seenHelp = true; G.dirty = true; showHelp(); }
 }
 
-function onVis() { if (G && document.hidden) persist(); }
+function onVis() { if (!G) return; if (document.hidden) { persist(); suspendAudio(); } else resumeAudio(); }
 
 export function closeVillage() { if (!G) return; if (pushed) { try { history.back(); return; } catch { /* 아래로 */ } } closeNow(); }
 
@@ -229,7 +231,7 @@ async function closeNow() {
   document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKey);
   document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', persist);
   window.removeEventListener('popstate', popHandler); pushed = false;
-  G.root.remove();
+  stopAudio(); G.root.remove();
   const ctx = G.ctx;
   G = null;
   try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch { /* 무시 */ }
@@ -509,6 +511,7 @@ async function reelIn() {
   const id = rollFish(), fi = FISH[id];
   G.fishing = null; G.save.fish[id]++; G.dirty = true; burst('spark', G.player.x + 30, G.player.y - 8, 6);
   await persist();
+  sfx('fish');
   modal('물고기를 낚았어요!', h('div', { class: 'vg-catch' }, h('img', { src: fishIcon(id), alt: fi.name }), h('b', {}, fi.name), h('span', { class: 'vg-tier', style: `background:${TIER_COLOR[fi.tier]}` }, TIERS[fi.tier]), h('p', {}, `가방에 담았어요. 상점에서 ${fi.price}코인에 팔 수 있어요.`), h('button', { class: 'vg-btn big', onclick: () => G.modal && G.modal.close() }, '좋아요')));
 }
 function drawFishing(g, sc) {
@@ -543,15 +546,15 @@ function curSeed() { const F = G.save.farm; if (F.sel && F.seeds[F.sel] > 0) ret
 function farmAction(t) {
   const F = G.save.farm, cell = F.cells[t.key], now = Date.now();
   const fx = () => burst('spark', (FARM.x0 + t.cx + .5) * TS, (FARM.y0 + t.cy + .5) * TS, 4);
-  if (!cell) return { key: 'till:' + t.key, label: '땅 갈기', icon: 'hoe', run: async () => { F.cells[t.key] = { t: 1, c: null }; G.dirty = true; burst('dust', (FARM.x0 + t.cx + .5) * TS, (FARM.y0 + t.cy + .7) * TS, 3); await persist(); } };
+  if (!cell) return { key: 'till:' + t.key, label: '땅 갈기', icon: 'hoe', run: async () => { F.cells[t.key] = { t: 1, c: null }; G.dirty = true; sfx('till'); burst('dust', (FARM.x0 + t.cx + .5) * TS, (FARM.y0 + t.cy + .7) * TS, 3); await persist(); } };
   if (!cell.c) {
     const sd = curSeed();
     if (!sd) return { key: 'noseed', label: '씨앗이 없어요 (상점에서 구매)', icon: 'seedbag', disabled: true, run: () => {} };
-    return { key: 'sow:' + t.key + sd, label: `${CROPS[sd].name} 심기`, icon: 'seedbag', run: async () => { if (F.seeds[sd] <= 0 || cell.c) return; F.seeds[sd]--; cell.c = { id: sd, g: 0, r: now, w: 0 }; G.dirty = true; G.hotKey = ''; fx(); await persist(); } };
+    return { key: 'sow:' + t.key + sd, label: `${CROPS[sd].name} 심기`, icon: 'seedbag', run: async () => { if (F.seeds[sd] <= 0 || cell.c) return; F.seeds[sd]--; cell.c = { id: sd, g: 0, r: now, w: 0 }; G.dirty = true; sfx('sow'); G.hotKey = ''; fx(); await persist(); } };
   }
   const c = tickCrop(cell.c, now), st = cropStage(c);
-  if (st === 3) return { key: 'harvest:' + t.key, label: `${CROPS[c.id].name} 수확`, icon: 'basket', run: async () => { if (!cell.c || cropStage(tickCrop(cell.c)) < 3) return; const id = cell.c.id; cell.c = null; F.crops[id]++; G.dirty = true; floatText(`${CROPS[id].name} +1`, (FARM.x0 + t.cx + .5) * TS, (FARM.y0 + t.cy) * TS); fx(); await persist(); } };
-  if (c.w <= now) return { key: 'water:' + t.key, label: '물 주기', icon: 'can', run: async () => { if (!cell.c) return; const n2 = Date.now(), cc = tickCrop(cell.c, n2); cc.w = CROPS[cc.id].rare ? n2 + DAY_MS : FOREVER; cc.r = n2; G.dirty = true; burst('spark', (FARM.x0 + t.cx + .5) * TS, (FARM.y0 + t.cy + .3) * TS, 4); await persist(); } };
+  if (st === 3) return { key: 'harvest:' + t.key, label: `${CROPS[c.id].name} 수확`, icon: 'basket', run: async () => { if (!cell.c || cropStage(tickCrop(cell.c)) < 3) return; const id = cell.c.id; cell.c = null; F.crops[id]++; G.dirty = true; sfx('harvest'); floatText(`${CROPS[id].name} +1`, (FARM.x0 + t.cx + .5) * TS, (FARM.y0 + t.cy) * TS); fx(); await persist(); } };
+  if (c.w <= now) return { key: 'water:' + t.key, label: '물 주기', icon: 'can', run: async () => { if (!cell.c) return; const n2 = Date.now(), cc = tickCrop(cell.c, n2); cc.w = CROPS[cc.id].rare ? n2 + DAY_MS : FOREVER; cc.r = n2; G.dirty = true; sfx('water'); burst('spark', (FARM.x0 + t.cx + .5) * TS, (FARM.y0 + t.cy + .3) * TS, 4); await persist(); } };
   return null; // 자라는 중
 }
 function drawFarm(g, cx, cy, vw, vh) {
@@ -706,7 +709,7 @@ function frame(ts) {
     G.cam.x = tx; G.cam.y = ty;
     // 구역 이름
     const z = zoneAt(G.player.x, G.player.y);
-    if (z && z.id !== G.zoneId) { G.zoneId = z.id; showZone(z.name); }
+    if (z && z.id !== G.zoneId) { G.zoneId = z.id; showZone(z.name); setZone(z.id); }
     // 행동 버튼
     const { act, act2 } = computeActions();
     if ((act ? act.key : '') !== G.actKey || (act2 ? act2.key : '') !== G.act2Key) { G.actKey = act ? act.key : ''; G.act2Key = act2 ? act2.key : ''; G.act = act; G.act2 = act2; paintActions(); } else { G.act = act; G.act2 = act2; }
@@ -874,10 +877,17 @@ function openBag() {
   for (const [id, c] of Object.entries(CROPS)) { const F = G.save.farm; if (F.crops[id]) grid.append(h('div', { class: 'vg-cell' }, h('img', { src: cropIcon(id), alt: '' }), h('b', {}, c.name), h('span', {}, `수확 ${F.crops[id]}개`))); if (F.seeds[id]) grid.append(h('div', { class: 'vg-cell' }, h('img', { src: cropIcon(id), alt: '' }), h('b', {}, `${c.name} 씨앗`), h('span', {}, `${F.seeds[id]}개`))); }
   modal('가방', h('div', {}, grid, h('p', { class: 'vg-note' }, '가구는 아래 칸에서 골라 정원에 놓아요. 채집한 물건은 광장 상점에서 팔 수 있어요.')), { wide: true });
 }
+function audioRows() {
+  const A = getAudio(), save = () => { G.save.audio = { ...getAudio() }; G.dirty = true; };
+  const tog = (key, on, off) => { const b = h('button', { class: 'vg-btn', onclick: () => { setAudio({ [key]: !getAudio()[key] }); b.textContent = getAudio()[key] ? on : off; save(); sfx('tap'); } }, A[key] ? on : off); return b; };
+  const rng = (key, label) => h('label', { class: 'vg-lab' }, label, h('input', { type: 'range', min: 0, max: 100, value: Math.round(A[key] * 100), 'aria-label': label, oninput: e => { setAudio({ [key]: e.target.value / 100 }); save(); }, onchange: () => sfx('tap') }));
+  return h('div', { class: 'vg-info' }, tog('music', '🎵 배경음악 켜짐', '🔇 배경음악 꺼짐'), rng('vol', '음악 크기'), tog('sfx', '🔔 효과음 켜짐', '🔕 효과음 꺼짐'), rng('sfxVol', '효과음 크기'));
+}
 function openSettings() {
   const input = h('input', { class: 'vg-input', maxLength: 10, value: G.save.name, 'aria-label': '내 이름' });
   modal('설정', h('div', { class: 'vg-info' },
     h('label', { class: 'vg-lab' }, '내 이름', input),
+    audioRows(),
     h('button', { class: 'vg-btn', onclick: () => { const v = input.value.trim().slice(0, 10); if (!v) { toast('이름을 입력해 주세요'); return; } G.save.name = v; G.dirty = true; paintHud(); toast('이름을 저장했어요'); G.modal && G.modal.close(); } }, '이름 저장'),
     h('button', { class: 'vg-btn', onclick: () => { G.modal && G.modal.close(); openCreator(true); } }, '캐릭터·반려동물 외모 바꾸기'),
     h('button', { class: 'vg-btn', onclick: () => { G.modal && G.modal.close(); showHelp(); } }, '도움말'),
