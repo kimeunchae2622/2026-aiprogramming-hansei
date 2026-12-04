@@ -83,7 +83,7 @@ export function apply() {
   root.style.setProperty('--on-accent', on);
   root.style.setProperty('--accent-text', textColor(settings.accent, theme));
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', theme === 'dark' ? '#000000' : '#ffffff');
+  if (meta) meta.setAttribute('content', theme === 'dark' ? '#000000' : '#fffdfa');
 }
 
 if (dark && dark.addEventListener) dark.addEventListener('change', () => { if (settings.mode === 'auto') apply(); });

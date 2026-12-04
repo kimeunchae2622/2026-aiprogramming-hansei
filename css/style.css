@@ -23,9 +23,9 @@
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #ffffff; --bg-soft: #f4f5f7; --bg-hover: #eceef2;
-  --text: #0f1419; --muted: #667085; --line: #e8eaee;
-  --overlay: rgba(15, 20, 25, .5); --image-bg: #eceef2; --shadow: 0 6px 24px rgba(15, 20, 25, .12);
+  --bg: #fffdfa; --bg-soft: #f7f0e9; --bg-hover: #efe5db;
+  --text: #2a2220; --muted: #7d6f66; --line: #eee3d9;
+  --overlay: rgba(40, 28, 20, .5); --image-bg: #efe6dc; --shadow: 0 6px 24px rgba(60, 40, 25, .12);
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -587,3 +587,54 @@ small.dist { display: block; }
 .badge { flex: none; font-size: .72rem; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: rgba(128, 128, 128, .16); }
 .badge.type-hospital { background: rgba(232, 87, 74, .16); color: #c0392b; } .badge.type-birthday { background: rgba(240, 160, 32, .2); color: #a8690a; } .badge.type-grooming { background: rgba(59, 120, 216, .16); color: #2a5db0; }
 .day-empty { padding: 4px 0 8px; }
+
+/* ===== 피드 디자인 업그레이드: 프로필 머리말 · 인스타 같은 탭 · 달별 격자 ===== */
+:root { --serif: "Iowan Old Style", "Palatino Linotype", "Noto Serif KR", "Nanum Myeongjo", Georgia, serif; }
+.brand { font-family: var(--serif); letter-spacing: -.02em; }
+.profile { padding: 8px 18px 6px; }
+.profile-top { display: flex; align-items: center; gap: 20px; }
+.profile-ring { flex: none; width: 98px; height: 98px; border-radius: 50%; padding: 4px; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 40%, #ffd9a0)); }
+.profile-ring .avatar { border: 3px solid var(--bg); width: 90px !important; height: 90px !important; }
+.face-stack { position: relative; width: 90px; height: 90px; border-radius: 50%; background: var(--bg); border: 3px solid var(--bg); overflow: hidden; }
+.face-i { position: absolute; top: 50%; left: 50%; transform: translate(calc(-50% + (var(--i) - 1) * 20px), calc(-50% + (var(--i) - 1) * 4px)); z-index: calc(3 - var(--i)); border-radius: 50%; border: 2px solid var(--bg); overflow: hidden; display: block; }
+.profile-stats { flex: 1; display: flex; justify-content: space-around; text-align: center; }
+.stat strong { display: block; font-size: 1.2rem; font-weight: 800; line-height: 1.2; }
+.stat span { font-size: .8rem; color: var(--muted); }
+.profile-name { font-family: var(--serif); font-size: 1.25rem; font-weight: 800; margin: 12px 0 0; }
+.profile-sub { color: var(--muted); font-size: .88rem; margin-top: 2px; }
+.profile-actions { display: flex; gap: 8px; margin-top: 12px; }
+.profile-actions .btn { flex: 1; min-height: 44px; justify-content: center; }
+.view-toggle { padding: 12px 0 0; gap: 0; border-bottom: 1px solid var(--line); }
+.seg { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--muted); min-height: 46px; }
+.seg.active { background: transparent; color: var(--text); border-bottom-color: var(--text); }
+.month-label { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--serif); font-size: 1rem; font-weight: 800; padding: 16px 16px 8px; margin: 0; }
+.month-label span { font-family: var(--font); font-size: .78rem; font-weight: 600; color: var(--muted); }
+.photo-grid { gap: 3px; padding: 0 0 4px; }
+.grid-tile { border-radius: 4px; }
+.grid-tile img { transition: transform .35s ease; }
+.grid-tile:active img { transform: scale(1.04); }
+.grid-tile.text-only { flex-direction: column; justify-content: space-between; align-items: flex-start; padding: 12px 11px 10px; color: #4a3b32; background-image: linear-gradient(160deg, rgba(255,255,255,.35), rgba(255,255,255,0)); }
+.tile-text { font-family: var(--serif); font-size: .84rem; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.tile-who { font-style: normal; font-size: .7rem; font-weight: 800; letter-spacing: .04em; opacity: .65; }
+/* 카드형 피드 다듬기 */
+.post.card-style { border-bottom: 0; margin-bottom: 18px; }
+.post.card-style .post-photo { margin: 0 12px; width: calc(100% - 24px); border-radius: 22px; box-shadow: 0 8px 24px rgba(60, 40, 25, .13); }
+.post.card-style .post-photo img { max-height: 118vw; }
+.post.card-style .caption { font-size: .98rem; padding: 2px 18px 6px; }
+.post.card-style .post-head { padding-left: 16px; }
+.post.card-style .post-actions { padding: 6px 12px 0; }
+/* 크게 보기 */
+.viewer-count { position: absolute; top: calc(18px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); color: #fff; font-weight: 700; font-size: .85rem; background: rgba(0, 0, 0, .4); padding: 3px 12px; border-radius: 999px; }
+.viewer-nav { position: absolute; top: 42%; color: #fff; background: rgba(255, 255, 255, .16); width: 44px; height: 44px; }
+.viewer-nav.prev { left: 8px; } .viewer-nav.next { right: 8px; }
+.viewer-who .avatar { border-radius: 50%; }
+.viewer-who { align-items: center; }
+
+.profile-ring { width: 102px; height: 102px; }
+.face-row { flex: none; display: flex; padding-left: 8px; min-width: 102px; }
+.face-i { display: block; margin-left: -14px; border-radius: 50%; border: 3px solid var(--bg); overflow: hidden; background: var(--bg); box-shadow: 0 2px 6px rgba(60, 40, 25, .15); }
+.face-i:first-child { margin-left: 0; }
+.profile-actions .btn { background: var(--bg-soft); color: var(--text); }
+.stories { padding: 10px 14px 4px; }
+.face-i { position: static; transform: none; z-index: auto; top: auto; left: auto; }
+.face-i:nth-child(1) { z-index: 3; } .face-i:nth-child(2) { z-index: 2; } .face-i:nth-child(3) { z-index: 1; }

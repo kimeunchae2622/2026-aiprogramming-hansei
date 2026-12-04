@@ -14,7 +14,7 @@ const SPECIES = {
 };
 const PAGE_SIZE = 20;
 const GRID_SIZE = 30;
-const getView = () => { try { return localStorage.getItem('pm-view') === 'grid' ? 'grid' : 'feed'; } catch { return 'feed'; } };
+const getView = () => { try { return localStorage.getItem('pm-view') === 'feed' ? 'feed' : 'grid'; } catch { return 'grid'; } };
 const setView = v => { try { localStorage.setItem('pm-view', v); } catch { /* 저장 못 해도 이번 화면에서는 바뀜 */ } };
 const TEXT_MAX = 2000;
 const DAY = 86400000;
@@ -151,27 +151,45 @@ function confirmBox({ title, message, ok = '확인', cancel = '취소', danger =
   });
 }
 
-function openViewer(blob, post) {
+function openViewer(blob, post, list) {
   const root = $('#modal-root');
-  const url = URL.createObjectURL(blob);
+  const seq = list && list.length > 1 ? list : null;
+  let idx = seq ? Math.max(0, seq.indexOf(post)) : 0, url = null;
   const back = h('div', { class: 'viewer', role: 'dialog', 'aria-label': '사진 크게 보기' });
+  const img = h('img', { alt: '사진' });
+  const info = h('div', { class: 'viewer-info', onclick: e => e.stopPropagation() });
+  const count = h('span', { class: 'viewer-count' });
   const api = {
     tryClose() {
-      URL.revokeObjectURL(url);
+      if (url) URL.revokeObjectURL(url);
       back.remove();
-      const i = overlayStack.indexOf(api);
-      if (i >= 0) overlayStack.splice(i, 1);
+      const k = overlayStack.indexOf(api);
+      if (k >= 0) overlayStack.splice(k, 1);
       unlockIfEmpty();
     },
   };
-  const pet = post && state.pets.find(p => p.id === post.petId);
-  back.append(h('img', { src: url, alt: '사진' }),
+  const show = () => {
+    const cur = seq ? seq[idx] : post, b = seq ? cur.photo : blob;
+    if (url) URL.revokeObjectURL(url);
+    url = URL.createObjectURL(b); img.src = url;
+    const pet = cur && state.pets.find(q => q.id === cur.petId);
+    count.textContent = seq ? `${idx + 1} / ${seq.length}` : '';
+    info.replaceChildren(...(cur ? [
+      h('div', { class: 'viewer-who' }, avatar(pet, 28), h('strong', {}, petName(pet)), h('span', {}, formatDate(cur.createdAt))),
+      cur.text && h('p', {}, cur.text),
+      h('button', { class: 'btn small soft', onclick: () => { api.tryClose(); openPostMenu(cur); } }, ic('ellipsis', { size: 18 }), '수정·삭제')].filter(Boolean) : []));
+  };
+  const go = d => { if (!seq) return; idx = (idx + d + seq.length) % seq.length; show(); };
+  back.append(img, count,
     h('button', { class: 'icon-btn viewer-close', 'aria-label': '닫기' }, ic('x', { size: 22 })),
-    post && h('div', { class: 'viewer-info', onclick: e => e.stopPropagation() },
-      h('div', { class: 'viewer-who' }, h('strong', {}, petName(pet)), h('span', {}, formatDate(post.createdAt))),
-      post.text && h('p', {}, post.text),
-      h('button', { class: 'btn small soft', onclick: () => { api.tryClose(); openPostMenu(post); } }, ic('ellipsis', { size: 18 }), '수정·삭제')));
+    seq && h('button', { class: 'icon-btn viewer-nav prev', 'aria-label': '이전 사진', onclick: e => { e.stopPropagation(); go(-1); } }, ic('chevron-left', { size: 28 })),
+    seq && h('button', { class: 'icon-btn viewer-nav next', 'aria-label': '다음 사진', onclick: e => { e.stopPropagation(); go(1); } }, ic('chevron-right', { size: 28 })),
+    info);
+  let x0 = null;
+  back.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+  back.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1); }, { passive: true });
   back.addEventListener('click', () => api.tryClose());
+  show();
   root.append(back);
   overlayStack.push(api);
   document.body.classList.add('noscroll');
@@ -491,7 +509,7 @@ function photoButton(post, { doubleTapLike = false, heart } = {}) {
   const btn = h('button', { class: 'post-photo', type: 'button', 'aria-label': '사진 크게 보기' },
     h('img', { src: blobUrl(post.photo), alt: '', loading: 'lazy' }), big);
   btn.addEventListener('click', () => {
-    if (!doubleTapLike) { openViewer(post.photo, post); return; }
+    if (!doubleTapLike) { openViewer(post.photo, post, state.posts.filter(q => q.photo)); return; }
     if (timer) { // 두 번째 누름 = 좋아요
       clearTimeout(timer); timer = null;
       (async () => {
@@ -501,7 +519,7 @@ function photoButton(post, { doubleTapLike = false, heart } = {}) {
       })();
       return;
     }
-    timer = setTimeout(() => { timer = null; openViewer(post.photo, post); }, 260);
+    timer = setTimeout(() => { timer = null; openViewer(post.photo, post, state.posts.filter(q => q.photo)); }, 260);
   });
   return btn;
 }
@@ -569,18 +587,38 @@ function banner(iconName, text, actions) {
     h('div', { class: 'banner-actions' }, actions));
 }
 
+function profileHeader(list) {
+  const pet = state.pets.find(q => q.id === state.filter);
+  const photos = list.filter(q => q.photo).length, hearts = list.filter(q => q.fav).length;
+  const stat = (n, label) => h('div', { class: 'stat' }, h('strong', {}, String(n)), h('span', {}, label));
+  const face = pet ? h('div', { class: 'profile-ring' }, avatar(pet, 90)) : h('div', { class: 'face-row' }, ...state.pets.slice(0, 3).map(q => h('span', { class: 'face-i' }, avatar(q, 56))));
+  return h('section', { class: 'profile' },
+    h('div', { class: 'profile-top' }, face, h('div', { class: 'profile-stats' }, stat(list.length, '추억'), stat(photos, '사진'), stat(hearts, '하트'))),
+    h('h2', { class: 'profile-name' }, pet ? pet.name : '우리 가족'),
+    h('p', { class: 'profile-sub' }, pet ? `${(SPECIES[pet.species] || SPECIES.other).label} · 함께한 추억을 모아 봤어요` : state.pets.map(q => q.name).join(' · ')),
+    h('div', { class: 'profile-actions' },
+      pet ? h('button', { class: 'btn soft', onclick: () => openPetSheet(pet) }, ic('pencil', { size: 18 }), '프로필 편집')
+        : h('button', { class: 'btn soft', onclick: () => openPetSheet() }, ic('plus', { size: 18 }), '아이 추가'),
+      h('button', { class: 'btn soft', onclick: () => { state.tab = 'calendar'; render(); window.scrollTo(0, 0); } }, ic('calendar-days', { size: 18 }), '일정 보기')));
+}
 function viewToggle(view) {
   const b = (id, icon, label) => h('button', { type: 'button', class: 'seg' + (view === id ? ' active' : ''), role: 'tab', 'aria-selected': String(view === id), onclick: () => { if (view !== id) { setView(id); render(); } } }, ic(icon, { size: 18 }), label);
-  return h('div', { class: 'view-toggle', role: 'tablist', 'aria-label': '보기 방식' }, b('feed', 'rows-3', '피드'), b('grid', 'layout-grid', '사진 모아보기'));
+  return h('div', { class: 'view-toggle', role: 'tablist', 'aria-label': '보기 방식' }, b('grid', 'layout-grid', '모아보기'), b('feed', 'rows-3', '피드'));
 }
-function gridTile(post) {
+const TILE_COLORS = ['#f6dfcf', '#e9e1f5', '#f8d9e0', '#e1ecd9', '#fbebc3', '#d9e8f2'];
+const monthLabel = ts => { const d = new Date(ts); return `${d.getFullYear()}년 ${d.getMonth() + 1}월`; };
+function gridTile(post, list) {
   const pet = state.pets.find(p => p.id === post.petId);
-  const tile = h('button', { type: 'button', class: 'grid-tile' + (post.photo ? '' : ' text-only'), 'aria-label': `${petName(pet)}의 추억 ${formatDate(post.createdAt)}`, onclick: () => (post.photo ? openViewer(post.photo, post) : openPostMenu(post)) });
+  const tile = h('button', { type: 'button', class: 'grid-tile' + (post.photo ? '' : ' text-only'), 'aria-label': `${petName(pet)}의 추억 ${formatDate(post.createdAt)}`, onclick: () => (post.photo ? openViewer(post.photo, post, list) : openPostMenu(post)) });
   if (post.photo) {
     const img = h('img', { alt: '', loading: 'lazy', decoding: 'async' });
     thumbOf(post.photo).then(b => { img.src = blobUrl(b); });
     tile.append(img);
-  } else tile.append(h('span', {}, post.text));
+  } else {
+    const k = [...post.id].reduce((a, c) => a + c.charCodeAt(0), 0) % TILE_COLORS.length;
+    tile.style.background = TILE_COLORS[k];
+    tile.append(h('span', { class: 'tile-text' }, post.text), h('em', { class: 'tile-who' }, petName(pet)));
+  }
   if (post.fav) tile.append(h('span', { class: 'tile-fav', 'aria-hidden': 'true' }, ic('heart', { size: 16, fill: true })));
   return tile;
 }
@@ -613,9 +651,13 @@ function renderFeed() {
       h('button', { class: 'btn primary', onclick: () => openCompose() }, ic('pen-line', { size: 20 }), '추억 쓰기')));
   } else {
     const view = getView();
-    wrap.append(viewToggle(view));
+    wrap.append(profileHeader(list), viewToggle(view));
     const shown = list.slice(0, view === 'grid' ? Math.max(state.shown, GRID_SIZE) : state.shown);
-    wrap.append(view === 'grid' ? h('div', { class: 'photo-grid' }, shown.map(gridTile)) : h('div', { class: 'posts' }, shown.map(style === 'timeline' ? postCardTimeline : postCardCard)));
+    if (view === 'grid') {
+      const photoList = shown.filter(q => q.photo);
+      const groups = []; for (const q of shown) { const lb = monthLabel(q.createdAt); const g = groups[groups.length - 1]; if (g && g.lb === lb) g.items.push(q); else groups.push({ lb, items: [q] }); }
+      for (const g of groups) wrap.append(h('h3', { class: 'month-label' }, g.lb, h('span', {}, `${g.items.length}개`)), h('div', { class: 'photo-grid' }, g.items.map(q => gridTile(q, photoList))));
+    } else wrap.append(h('div', { class: 'posts' }, shown.map(style === 'timeline' ? postCardTimeline : postCardCard)));
     if (list.length > shown.length) {
       wrap.append(h('button', { class: 'btn soft block more-btn', onclick: () => { state.shown += PAGE_SIZE; render(); } },
         `이전 추억 더 보기 (${list.length - shown.length}개 남음)`));
