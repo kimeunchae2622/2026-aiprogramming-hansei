@@ -38,6 +38,7 @@ export const ZONES = [
   { id: 'lake', name: '달빛 호수', x0: 66, y0: 20, x1: 94, y1: 53 },
   { id: 'farm', name: '농장', x0: 66, y0: 53, x1: 94, y1: 62 },
 ];
+export const FARM = { x0: 72, y0: 53, max: 8 }; // 농장 밭 격자의 왼쪽 위 타일 (최대 8×8)
 export const GARDEN = { x0: 8, y0: 49, x1: 30, y1: 59 }; // 가구를 놓을 수 있는 정원 구역 (타일)
 
 function segDist(x, y, ax, ay, bx, by) {
@@ -208,7 +209,7 @@ export function buildWorld() {
   };
   plot(8, 51, 4.5, 2, 'tomato'); plot(8, 54, 4.5, 2, 'carrot');
   for (let ty = 50; ty < 57; ty++) for (let tx = 7; tx < 14; tx++) world.__plotTiles = (world.__plotTiles || []).concat([[tx, ty]]);
-  plot(72, 55, 6, 3, 'tomato'); plot(79, 55, 6, 3, 'carrot'); plot(72, 59, 6, 2.4, 'leaf'); plot(79, 59, 6, 2.4, 'leaf');
+  // 농장 밭은 게임이 직접(저장된 상태대로) 그린다
 
   /* 6) 오브젝트(깊이 정렬되는 물건) 등록 도구 */
   const occ = new Set();
@@ -253,7 +254,7 @@ export function buildWorld() {
     for (let y = y0 + 1; y < y1; y++) for (const x of [x0, x1]) { if (gap && gap(x, y)) continue; add(P.fenceV(wood), x + .5, y + 1, { col: [-4, -16, 4, 0], kind: 'fence' }); }
   };
   fence(6, 37, 31, 60, false, (x, y) => x === 31 && y >= 50 && y <= 53);
-  fence(70, 53, 93, 61, true, (x, y) => x === 70 && y >= 56 && y <= 58);
+  fence(70, 52, 93, 62, true, (x, y) => x === 70 && y >= 56 && y <= 58);
   const bloom = (fn, tx, ty, seed) => add(fn(seed), tx, ty, { col: [-8, -5, 8, 0], kind: 'bloom' });
   for (const [tx, ty, k] of [[12.8, 46.6, 0], [14.6, 46.8, 1], [20.4, 46.8, 2], [21.8, 46.4, 0], [10, 41.6, 1], [26, 40.2, 2], [8.2, 48.6, 0], [29, 54.6, 1], [29.2, 44, 2], [26.4, 48.4, 0], [8.6, 38.8, 2], [12, 38.6, 1], [17, 38.8, 0], [22, 38.8, 2], [28, 38.8, 1]])
     bloom([P.hydrangea, P.lavender, P.tulips][k], tx, ty, tx * 3 + ty);
@@ -285,9 +286,9 @@ export function buildWorld() {
   world.interacts.push({ id: 'pier', kind: 'fish', x: T(78.2), y: T(40), r: 30, label: '낚시하기' });
   add(P.signPost(), 76.8, 38.6, { col: [-5, -4, 5, 0] }); add(P.lamp(), 79, 38.4, { col: [-3, -4, 3, 0], kind: 'lamp' }); world.lamps.push({ x: T(79), y: T(38.4) - 30, r: 46 });
   add(P.bench(), 71.8, 36.2, { col: [-13, -6, 13, 0] }); add(P.bench(), 72.2, 44.6, { col: [-13, -6, 13, 0] });
-  add(P.windmill(), 89.6, 60.4, { col: [-18, -16, 18, 0], kind: 'windmill' }); add(P.scarecrow(), 78.4, 58.6, { col: [-5, -4, 5, 0] }); add(P.haystack(), 86.8, 53.8, { col: [-10, -7, 10, 0] });
+  add(P.windmill(), 89.6, 60.4, { col: [-18, -16, 18, 0], kind: 'windmill' }); add(P.scarecrow(), 83.6, 57.4, { col: [-5, -4, 5, 0] }); add(P.haystack(), 86.8, 53.8, { col: [-10, -7, 10, 0] });
   add(P.signPost(), 70.4, 60, { col: [-5, -4, 5, 0] });
-  world.interacts.push({ id: 'farm', kind: 'wip', x: T(71.2), y: T(60.2), r: 30, label: '농장', text: '농장은 준비 중이에요. 씨앗을 심고 작물을 키우는 기능이 곧 열려요!' });
+  world.interacts.push({ id: 'farm', kind: 'farm', x: T(71.2), y: T(60.2), r: 30, label: '농장 안내판' });
   add(P.noticeBoard(), 49.6, 28.6, { col: [-14, -6, 14, 0] });
   world.interacts.push({ id: 'forest-sign', kind: 'info', x: T(49.6), y: T(29.4), r: 26, label: '숲 안내판', text: '속삭이는 숲이에요. 반짝이는 곳 가까이 가서 채집 버튼을 눌러 보세요. 채집한 곳은 내일 아침 5시에 다시 생겨요.' });
   add(P.noticeBoard(), 70.2, 33, { col: [-14, -6, 14, 0] });
