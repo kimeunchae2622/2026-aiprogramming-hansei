@@ -470,7 +470,7 @@ function computeActions() {
   if (fz) act = { key: 'it:' + fz.id, label: '낚시하기', icon: 'rod', run: () => useInteract(fz) };
   else if (fa) act = fa;
   else if (hz) act = { key: 'it:' + hz.id, label: hz.kind === 'home' ? '집에 들어가기' : hz.kind === 'mine' ? '광산 들어가기' : '밖으로 나가기', icon: 'home', run: () => useInteract(hz) };
-  else if (mz) act = { key: 'mine:' + mz.id + (G.mining && G.mining.n === mz ? 1 : 0), label: G.mining && G.mining.n === mz ? '채굴 중… (누르면 멈춤)' : '채굴하기', icon: 'pick', run: () => startMining(mz) };
+  else if (mz) act = { key: 'mine:' + mz.id + (G.mining && G.mining.n === mz ? 1 : 0), label: G.mining && G.mining.n === mz ? '지금! (초록 칸에서)' : '채굴하기', icon: 'pick', run: () => mineAction(mz) };
   // 가구 놓기 모드
   const sel = G.sel;
   if (FURN[sel] && G.save.owned[sel] > 0) {
@@ -599,19 +599,35 @@ async function enterMine() {
   await persist();
 }
 /* ---- 채굴: 버튼 한 번으로 시작해 계속 캐고, 움직이면 멈춘다. 다 캐면 한 번만 보상 ---- */
+// 타이밍 채굴: 막대의 표시가 움직이고, 초록(완벽 +2)/노랑(좋아요 +1) 칸에서 버튼을 누르면 캐는 힘이 쌓인다. 틀리면 +0(쉬었다가 다시).
+const PERIOD = { stone: 1.25, copper: 1.2, iron: 1.15, quartz: 1.1, amber: 1.05, emerald: 1, ruby: .95, amethyst: .9, star: .8, boulder: 1.1 };
+const needPts = n => Math.max(2, Math.ceil(n.secs / 6));
+const triWave = x => { const f = x - Math.floor(x); return f < .5 ? f * 2 : 2 - f * 2; };
+const newZone = () => .2 + Math.random() * .6; // 초록 칸 가운데 위치(0~1)
 function startMining(n) {
   if (!G.indoor || G.area !== 'mine' || !nodeActive(n)) return;
-  if (G.mining && G.mining.n === n) { G.mining = null; return; } // 다시 누르면 멈춤
-  G.mining = { n, swing: 0 }; G.player.dir = (n.x < G.player.x - 4) ? 'left' : (n.x > G.player.x + 4) ? 'right' : (n.y < G.player.y ? 'up' : 'down');
+  G.mining = { n, t: 0, swing: 0, cool: 0, zone: newZone(), msgT: 0 };
+  G.player.dir = (n.x < G.player.x - 4) ? 'left' : (n.x > G.player.x + 4) ? 'right' : (n.y < G.player.y ? 'up' : 'down');
+}
+const markerPos = m => triWave(m.t / (PERIOD[m.n.kind] || 1.1));
+function mineAction(n) { // 같은 버튼: 처음엔 시작, 그다음부터는 "지금!" 판정
+  const m = G.mining;
+  if (!m || m.n !== n) { startMining(n); return; }
+  if (m.cool > 0) return; // 연타해도 쉬는 시간 동안은 무시
+  const d = Math.abs(markerPos(m) - m.zone), r = d < .07 ? 2 : d < .16 ? 1 : 0, nd = m.n;
+  m.cool = r ? .4 : .55; m.swing = .35; m.result = r; m.msgT = .7;
+  sfx('pick'); burst('spark', nd.x + (Math.random() - .5) * 8, nd.y - 10, r ? 3 : 1); nd.shake = .18;
+  if (r) floatText(r === 2 ? '완벽!' : '좋아요', nd.x, nd.y - 30);
+  else floatText('아쉬워요', nd.x, nd.y - 30);
+  nd.prog += r; m.zone = newZone();
+  if (nd.prog >= needPts(nd)) finishMining(nd);
 }
 function updateMining(dt) {
   const m = G.mining; if (!m) return;
   const n = m.n;
   if (G.modal || G.player.moving || !G.indoor || !nodeActive(n) || Math.hypot(n.x - G.player.x, n.y - G.player.y) > n.r + 8) { G.mining = null; return; }
-  n.prog += dt; m.swing += dt;
-  if (m.swing >= .7) { m.swing -= .7; sfx('pick'); burst('spark', n.x + (Math.random() - .5) * 8, n.y - 10, 2); n.shake = .18; }
+  m.t += dt; m.cool = Math.max(0, m.cool - dt); m.swing = Math.max(0, m.swing - dt); m.msgT = Math.max(0, m.msgT - dt);
   if (n.shake) n.shake = Math.max(0, n.shake - dt);
-  if (n.prog >= n.secs) finishMining(n);
 }
 async function finishMining(n) {
   G.mining = null;
@@ -763,11 +779,18 @@ function render() {
     const act = nodeActive(nd), spr = nodeSprite(nd.kind, !act), mining = G.mining && G.mining.n === nd;
     list.push({ sy: nd.y, f: () => {
       drawSpr(g, spr, nd.x + (nd.shake ? Math.round(Math.sin(G.t * 60) * 1.2) : 0), nd.y);
-      if (act && nd.prog > 0) { const w = 24, f = Math.min(1, nd.prog / nd.secs); g.fillStyle = 'rgba(30,20,10,.75)'; g.fillRect(Math.round(nd.x - w / 2) - 1, Math.round(nd.y - spr.h - 3), w + 2, 5); g.fillStyle = mining ? '#ffd24a' : '#c9a063'; g.fillRect(Math.round(nd.x - w / 2), Math.round(nd.y - spr.h - 2), Math.round(w * f), 3); }
+      if (act && nd.prog > 0) { const w = 24, f = Math.min(1, nd.prog / needPts(nd)); g.fillStyle = 'rgba(30,20,10,.75)'; g.fillRect(Math.round(nd.x - w / 2) - 1, Math.round(nd.y - spr.h - 3), w + 2, 5); g.fillStyle = mining ? '#ffd24a' : '#c9a063'; g.fillRect(Math.round(nd.x - w / 2), Math.round(nd.y - spr.h - 2), Math.round(w * f), 3); }
     } });
   }
   const pl = G.player;
-  list.push({ sy: pl.y + 0.1, f: () => { if (G.mining) { const sw = Math.sin(G.mining.swing / .7 * Math.PI), dx = G.mining.n.x < pl.x ? -1 : 1; g.save(); g.translate(Math.round(pl.x + dx * 7), Math.round(pl.y - 22)); g.rotate(dx * (-0.9 + sw * 1.6)); drawSpr(g, pickIcon(), 0, 0, .7, dx < 0); g.restore(); } } });
+  list.push({ sy: pl.y + 0.1, f: () => { if (G.mining) { const sw = Math.sin(G.mining.swing / .35 * Math.PI), dx = G.mining.n.x < pl.x ? -1 : 1; g.save(); g.translate(Math.round(pl.x + dx * 7), Math.round(pl.y - 22)); g.rotate(dx * (-0.9 + sw * 1.6)); drawSpr(g, pickIcon(), 0, 0, .7, dx < 0); g.restore();
+    const m = G.mining, bw = 56, bx = Math.round(pl.x - bw / 2), by = Math.round(pl.y - 50), zc = bx + m.zone * bw, pos = bx + markerPos(m) * bw;
+    g.fillStyle = 'rgba(30,20,10,.85)'; g.fillRect(bx - 2, by - 2, bw + 4, 10);
+    g.fillStyle = '#5a4a3a'; g.fillRect(bx, by, bw, 6);
+    g.fillStyle = '#e8c04a'; g.fillRect(Math.round(zc - .16 * bw), by, Math.round(.32 * bw), 6);
+    g.fillStyle = '#58d36b'; g.fillRect(Math.round(zc - .07 * bw), by, Math.round(.14 * bw), 6);
+    g.fillStyle = m.cool > 0 ? '#c9a063' : '#ffffff'; g.fillRect(Math.round(pos) - 1, by - 3, 3, 12);
+  } } });
   list.push({ sy: pl.y, f: () => { const fr = pl.moving ? [1, 0, 2, 0][Math.floor(pl.t / .13) % 4] : 0; const br = pl.moving ? 0 : (Math.sin(G.t * 2.3) > .55 ? -1 : 0); shadow(g, pl.x, pl.y, 8); drawSpr(g, playerFrame(pl.dir, fr, G.save.look), pl.x, pl.y + br, CHAR_SCALE, pl.dir === 'right'); } });
   for (const pet of G.pets) list.push({ sy: pet.y, f: () => { const pose = pet.state === 'rest' ? 'rest' : pet.state === 'happy' ? 'happy' : pet.moving ? (Math.floor(pet.anim / .18) % 2 ? 'walk1' : 'walk2') : 'stand'; const d = pet.state === 'rest' ? (pet.dir === 'right' ? 'right' : 'left') : pet.dir; shadow(g, pet.x, pet.y, pet.state === 'rest' ? 10 : 8); const bounce = pet.state === 'happy' ? -Math.abs(Math.sin(pet.anim * 9)) * 3 : (!pet.moving && pet.state !== 'rest' && Math.sin(G.t * 2.6 + pet.speed) > .5 ? -1 : 0); drawSpr(g, petFrame(pet.look, d, pose), pet.x, pet.y + bounce, CHAR_SCALE, d === 'right'); } });
   list.sort((a, b) => a.sy - b.sy);
