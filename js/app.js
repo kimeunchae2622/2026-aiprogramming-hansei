@@ -13,6 +13,9 @@ const SPECIES = {
   other: { label: '기타', emoji: '🐾' },
 };
 const PAGE_SIZE = 20;
+const GRID_SIZE = 30;
+const getView = () => { try { return localStorage.getItem('pm-view') === 'grid' ? 'grid' : 'feed'; } catch { return 'feed'; } };
+const setView = v => { try { localStorage.setItem('pm-view', v); } catch { /* 저장 못 해도 이번 화면에서는 바뀜 */ } };
 const TEXT_MAX = 2000;
 const DAY = 86400000;
 
@@ -37,6 +40,14 @@ const state = {
   shown: PAGE_SIZE, lastBackup: undefined, lastPet: null, bannerHidden: false, installTipHidden: false,
 };
 
+const thumbCache = new WeakMap();
+// 격자용 작은 그림: 저장된 원본은 그대로 두고, 화면에 쓸 때만 줄여서 만든다
+async function thumbOf(blob) {
+  if (thumbCache.has(blob)) return thumbCache.get(blob);
+  let out = blob;
+  try { const bmp = await createImageBitmap(blob, { resizeWidth: 360, resizeQuality: 'medium' }); const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0); out = await new Promise(r => c.toBlob(r, 'image/jpeg', .8)) || blob; bmp.close && bmp.close(); } catch { /* 줄이기 실패 → 원본 사용 */ }
+  thumbCache.set(blob, out); return out;
+}
 let urls = [];
 const blobUrl = blob => { const u = URL.createObjectURL(blob); urls.push(u); return u; };
 const $ = sel => document.querySelector(sel);
@@ -140,7 +151,7 @@ function confirmBox({ title, message, ok = '확인', cancel = '취소', danger =
   });
 }
 
-function openViewer(blob) {
+function openViewer(blob, post) {
   const root = $('#modal-root');
   const url = URL.createObjectURL(blob);
   const back = h('div', { class: 'viewer', role: 'dialog', 'aria-label': '사진 크게 보기' });
@@ -153,8 +164,13 @@ function openViewer(blob) {
       unlockIfEmpty();
     },
   };
+  const pet = post && state.pets.find(p => p.id === post.petId);
   back.append(h('img', { src: url, alt: '사진' }),
-    h('button', { class: 'icon-btn viewer-close', 'aria-label': '닫기' }, ic('x', { size: 22 })));
+    h('button', { class: 'icon-btn viewer-close', 'aria-label': '닫기' }, ic('x', { size: 22 })),
+    post && h('div', { class: 'viewer-info', onclick: e => e.stopPropagation() },
+      h('div', { class: 'viewer-who' }, h('strong', {}, petName(pet)), h('span', {}, formatDate(post.createdAt))),
+      post.text && h('p', {}, post.text),
+      h('button', { class: 'btn small soft', onclick: () => { api.tryClose(); openPostMenu(post); } }, ic('ellipsis', { size: 18 }), '수정·삭제')));
   back.addEventListener('click', () => api.tryClose());
   root.append(back);
   overlayStack.push(api);
@@ -334,18 +350,19 @@ function openCompose(post) {
     });
     function drawPhoto() {
       picker.refreshLabel();
-      photoBox.replaceChildren(...[
-        photo && h('div', { class: 'thumb' },
+      photoBox.replaceChildren(...(photo ? [
+        h('div', { class: 'thumb' },
           h('img', { src: api.url(photo), alt: '첨부한 사진' }),
           h('button', { type: 'button', class: 'thumb-x', 'aria-label': '사진 빼기', onclick: () => { photo = null; drawPhoto(); refresh(); } }, ic('x', { size: 20 }))),
-        picker.btn].filter(Boolean));
+        picker.btn] : [h('button', { type: 'button', class: 'photo-drop', onclick: () => picker.input.click() }, ic('image-plus', { size: 34 }), h('strong', {}, '사진 추가'), h('small', {}, '앨범에서 고르거나 바로 찍어요 (선택)')), picker.btn.classList.add('hidden') || picker.btn]));
+      if (photo) picker.btn.classList.remove('hidden');
       refresh();
     }
 
     submit.addEventListener('click', async () => {
       const text = textarea.value.trim();
       if (!text && !photo) { toast('글이나 사진을 하나는 넣어 주세요.'); return; }
-      submit.disabled = true;
+      submit.disabled = true; submit.textContent = editing ? '저장하는 중…' : '올리는 중…';
       try {
         await db.put('posts', {
           id: post?.id || uid(), petId, text, photo,
@@ -362,7 +379,7 @@ function openCompose(post) {
         toast(editing ? '수정했어요' : coins ? `추억을 남겼어요 · 코인 +${coins}` : '추억을 남겼어요');
       } catch (err) {
         toast(friendlyError(err));
-        refresh();
+        submit.textContent = editing ? '저장' : '올리기'; refresh();
       }
     });
     textarea.addEventListener('input', refresh);
@@ -474,7 +491,7 @@ function photoButton(post, { doubleTapLike = false, heart } = {}) {
   const btn = h('button', { class: 'post-photo', type: 'button', 'aria-label': '사진 크게 보기' },
     h('img', { src: blobUrl(post.photo), alt: '', loading: 'lazy' }), big);
   btn.addEventListener('click', () => {
-    if (!doubleTapLike) { openViewer(post.photo); return; }
+    if (!doubleTapLike) { openViewer(post.photo, post); return; }
     if (timer) { // 두 번째 누름 = 좋아요
       clearTimeout(timer); timer = null;
       (async () => {
@@ -484,7 +501,7 @@ function photoButton(post, { doubleTapLike = false, heart } = {}) {
       })();
       return;
     }
-    timer = setTimeout(() => { timer = null; openViewer(post.photo); }, 260);
+    timer = setTimeout(() => { timer = null; openViewer(post.photo, post); }, 260);
   });
   return btn;
 }
@@ -552,6 +569,21 @@ function banner(iconName, text, actions) {
     h('div', { class: 'banner-actions' }, actions));
 }
 
+function viewToggle(view) {
+  const b = (id, icon, label) => h('button', { type: 'button', class: 'seg' + (view === id ? ' active' : ''), role: 'tab', 'aria-selected': String(view === id), onclick: () => { if (view !== id) { setView(id); render(); } } }, ic(icon, { size: 18 }), label);
+  return h('div', { class: 'view-toggle', role: 'tablist', 'aria-label': '보기 방식' }, b('feed', 'rows-3', '피드'), b('grid', 'layout-grid', '사진 모아보기'));
+}
+function gridTile(post) {
+  const pet = state.pets.find(p => p.id === post.petId);
+  const tile = h('button', { type: 'button', class: 'grid-tile' + (post.photo ? '' : ' text-only'), 'aria-label': `${petName(pet)}의 추억 ${formatDate(post.createdAt)}`, onclick: () => (post.photo ? openViewer(post.photo, post) : openPostMenu(post)) });
+  if (post.photo) {
+    const img = h('img', { alt: '', loading: 'lazy', decoding: 'async' });
+    thumbOf(post.photo).then(b => { img.src = blobUrl(b); });
+    tile.append(img);
+  } else tile.append(h('span', {}, post.text));
+  if (post.fav) tile.append(h('span', { class: 'tile-fav', 'aria-hidden': 'true' }, ic('heart', { size: 16, fill: true })));
+  return tile;
+}
 function renderFeed() {
   const style = getSettings().style;
   const wrap = h('div', {});
@@ -580,8 +612,10 @@ function renderFeed() {
       h('p', { class: 'muted' }, '글만 써도 되고, 사진을 함께 올려도 돼요.'),
       h('button', { class: 'btn primary', onclick: () => openCompose() }, ic('pen-line', { size: 20 }), '추억 쓰기')));
   } else {
-    const shown = list.slice(0, state.shown);
-    wrap.append(h('div', { class: 'posts' }, shown.map(style === 'timeline' ? postCardTimeline : postCardCard)));
+    const view = getView();
+    wrap.append(viewToggle(view));
+    const shown = list.slice(0, view === 'grid' ? Math.max(state.shown, GRID_SIZE) : state.shown);
+    wrap.append(view === 'grid' ? h('div', { class: 'photo-grid' }, shown.map(gridTile)) : h('div', { class: 'posts' }, shown.map(style === 'timeline' ? postCardTimeline : postCardCard)));
     if (list.length > shown.length) {
       wrap.append(h('button', { class: 'btn soft block more-btn', onclick: () => { state.shown += PAGE_SIZE; render(); } },
         `이전 추억 더 보기 (${list.length - shown.length}개 남음)`));
@@ -737,15 +771,15 @@ function render() {
     onclick: () => { if (t.id === 'care') { careCtx.openVillage(); return; } if (state.tab !== t.id) { state.tab = t.id; render(); window.scrollTo(0, 0); } }, // '돌보기' = 마을 게임으로 바로 이동
   }, ic(t.icon, { size: 24 }), t.label))));
 
-  const newPost = state.tab === 'feed' && style === 'card'
-    ? h('button', { class: 'icon-btn', 'aria-label': '새 추억 쓰기', onclick: () => openCompose() }, ic('plus', { size: 28 })) : null;
+  const newPost = state.tab === 'feed'
+    ? h('button', { class: 'btn small primary post-new', 'aria-label': '추억 올리기', onclick: () => openCompose() }, ic('plus', { size: 18, stroke: 2.6 }), '추억 올리기') : null;
 
   root.append(...[
     h('header', { class: 'topbar' }, h('div', { class: 'topbar-row' },
       h('h1', { class: 'brand' }, ic('paw-print', { size: 26, fill: true }), '추억 저장소'),
       h('div', { class: 'topbar-actions' }, newPost))),
     h('main', { class: 'main' }, ({ feed: renderFeed, calendar: renderCalendar, care: renderFeed, map: () => renderMapTab(toast), more: renderMore })[state.tab]()),
-    state.tab === 'feed' && style === 'timeline' && h('button', { class: 'fab', 'aria-label': '새 추억 쓰기', onclick: () => openCompose() }, ic('plus', { size: 30, stroke: 2.4 })),
+    state.tab === 'feed' && style === 'timeline' && h('button', { class: 'fab ext', 'aria-label': '추억 올리기', onclick: () => openCompose() }, ic('plus', { size: 26, stroke: 2.4 }), '올리기'),
     tabBar].filter(Boolean));
 }
 
@@ -778,11 +812,12 @@ function eventRow(ev, ds, { withDate = false, days = 0 } = {}) {
   const pet = state.pets.find(p => p.id === ev.petId);
   const t = EVENT_TYPES[ev.type] || EVENT_TYPES.etc;
   const age = ev.type === 'birthday' ? Number(ds.slice(0, 4)) - Number(ev.date.slice(0, 4)) : 0;
-  const sub = [withDate && dateLabel(ds), formatClock(ev.time), pet && pet.name, age > 0 && `${age}살`].filter(Boolean).join(' · ');
+  const sub = [withDate && dateLabel(ds), formatClock(ev.time), pet ? pet.name : '모두', age > 0 && `${age}살`].filter(Boolean).join(' · ');
   const dday = withDate && (days === 0 ? '오늘' : days === 1 ? '내일' : `D-${days}`);
   return h('button', { class: 'event-row', onclick: () => openEventSheet(ev) },
     h('span', { class: 'event-icon type-' + ev.type, 'aria-hidden': 'true' }, t.emoji),
     h('span', { class: 'event-text' }, h('strong', {}, ev.title), sub && h('small', {}, sub)),
+    h('span', { class: 'badge type-' + ev.type }, t.label),
     dday && h('span', { class: 'dday' + (days === 0 ? ' today' : '') }, dday));
 }
 
@@ -830,15 +865,15 @@ function renderCalendar() {
       h('div', { class: 'cal-grid cal-week', 'aria-hidden': 'true' },
         WEEKDAYS.map((w, i) => h('span', { class: i === 0 ? 'sun' : i === 6 ? 'sat' : '' }, w))),
       h('div', { class: 'cal-grid' }, cells),
-      notThisMonth && h('button', {
-        class: 'btn link',
+      h('button', {
+        class: 'btn soft block today-btn', disabled: !notThisMonth && state.calSel === today,
         onclick: () => { state.calMonth = { y: now.getFullYear(), m: now.getMonth() }; state.calSel = today; render(); },
-      }, '오늘로 가기')),
+      }, ic('calendar-days', { size: 18 }), notThisMonth || state.calSel !== today ? '오늘로 가기' : '오늘이에요')),
     h('section', { class: 'card' },
       h('h2', {}, dateLabel(state.calSel)),
       dayEvents.length
         ? h('div', { class: 'event-list' }, dayEvents.map(ev => eventRow(ev, state.calSel)))
-        : h('p', { class: 'muted' }, '이 날은 일정이 없어요.'),
+        : h('div', { class: 'day-empty' }, h('p', { class: 'muted' }, state.calSel === today ? '오늘은 예정된 일정이 없어요.' : state.calSel < today ? '이 날은 기록된 일정이 없어요.' : '아직 일정이 없어요. 병원 예약이나 미용 날짜를 적어 두면 잊지 않아요.')),
       h('button', { class: 'btn primary block', onclick: () => openEventSheet(null, state.calSel) }, ic('plus', { size: 20 }), '일정 추가')),
     h('section', { class: 'card' },
       h('h2', {}, '다가오는 일정'),
@@ -894,7 +929,12 @@ function openEventSheet(ev, presetDate) {
       const t = title.value.trim();
       if (!t) { error.textContent = '제목을 입력해 주세요.'; title.focus(); return; }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date.value)) { error.textContent = '날짜를 골라 주세요.'; return; }
-      save.disabled = true;
+      const pd = parseYmd(date.value);
+      if (Number.isNaN(pd.getTime()) || ymd(pd) !== date.value || pd.getFullYear() < 1990 || pd.getFullYear() > 2100) { error.textContent = '1990~2100년 사이의 올바른 날짜를 골라 주세요.'; return; }
+      if (time.value && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time.value)) { error.textContent = '시간을 다시 골라 주세요.'; return; }
+      if (!editing && state.events.some(e => e.petId === petId && e.title === t && e.date === date.value && (e.time || '') === (time.value || ''))) { error.textContent = '같은 일정이 이미 있어요.'; return; }
+      if (save.disabled) return; // 연속 눌림 방지
+      save.disabled = true; save.textContent = '저장하는 중…';
       try {
         await db.put('events', {
           id: ev?.id || uid(), petId, type, title: t, date: date.value, time: time.value || '',
@@ -908,7 +948,7 @@ function openEventSheet(ev, presetDate) {
         }
         await reload();
         toast(editing ? '수정했어요' : '일정을 추가했어요');
-      } catch (err) { toast(friendlyError(err)); save.disabled = false; }
+      } catch (err) { toast(friendlyError(err)); save.disabled = false; save.textContent = editing ? '저장' : '추가'; }
     });
 
     if (!editing) applyAuto();
