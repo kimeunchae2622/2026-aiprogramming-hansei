@@ -5,6 +5,7 @@ import { Pix, iconURL, rng } from './pixel.js';
 import * as P from './props.js';
 import { startAudio, stopAudio, setZone, setAudio, getAudio, sanitizeAudio, suspendAudio, resumeAudio, sfx } from './audio.js';
 import { WINTER, makeFlakes, stepFlakes } from './winter.js';
+import { buildInterior, ROOM_PX } from './interior.js';
 import { buildWorld, boxFree, zoneAt, TS, GW, GH, GARDEN, FARM } from './world.js';
 import { playerFrame, petFrame, playerFace, CHAR_SCALE, DEFAULT_LOOK, normLook, normPetLook, LOOK_PRICES } from './sprites.js';
 import { runCreator } from './creator.js';
@@ -254,8 +255,13 @@ async function closeNow() {
 async function persist() {
   if (!G) return;
   G.save.lastVisit = Date.now();
-  G.save.x = Math.round(G.player.x); G.save.y = Math.round(G.player.y); G.save.dir = G.player.dir;
-  G.save.petPos = Object.fromEntries(G.pets.map(p => [p.id, [Math.round(p.x), Math.round(p.y)]]));
+  if (G.indoor) { // 집 안에서 저장돼도 다시 열면 현관 앞 바깥에서 시작한다
+    G.save.x = DOOR_OUT.x; G.save.y = DOOR_OUT.y; G.save.dir = 'down';
+    G.save.petPos = Object.fromEntries(G.pets.map((p, i) => [p.id, [DOOR_OUT.x + 20 + i * 16, DOOR_OUT.y + 8]]));
+  } else {
+    G.save.x = Math.round(G.player.x); G.save.y = Math.round(G.player.y); G.save.dir = G.player.dir;
+    G.save.petPos = Object.fromEntries(G.pets.map(p => [p.id, [Math.round(p.x), Math.round(p.y)]]));
+  }
   try { await db.put('game', { ...G.save }); G.dirty = false; } catch { /* 저장 공간 부족 등: 다음에 다시 시도 */ }
 }
 
@@ -438,14 +444,16 @@ function computeActions() {
   const pets = G.pets.map(p => [p, Math.hypot(p.x - pl.x, p.y - pl.y)]).filter(([, d]) => d < 26).sort((a, b) => a[1] - b[1]);
   const near = pets[0] && pets[0][0];
   const ft = farmTarget(), fa = ft ? farmAction(ft) : null; // 밭 앞에서는 밭 일이 우선
-  const fz = W.interacts.find(i => i.kind === 'fish' && dist(i, pl.x, pl.y) < i.r); // 낚시터 안에서는 낚시가 우선 (동행하는 아이가 옆에 있어도)
+  const fz = W.interacts.find(i => i.kind === 'fish' && dist(i, pl.x, pl.y) < i.r);
+  const hz = W.interacts.find(i => (i.kind === 'home' || i.kind === 'exit') && dist(i, pl.x, pl.y) < i.r); // 문 앞에서는 출입이 우선 // 낚시터 안에서는 낚시가 우선 (동행하는 아이가 옆에 있어도)
   if (near) {
-    if (!fz && !fa) act = { key: 'pet:' + near.id, label: `${near.name} 쓰다듬기`, icon: 'heart', run: () => petPet(near) };
+    if (!fz && !fa && !hz) act = { key: 'pet:' + near.id, label: `${near.name} 쓰다듬기`, icon: 'heart', run: () => petPet(near) };
     const on = G.save.companionId === near.id;
     act2 = { key: 'comp:' + near.id + on, label: on ? '동행 해제' : '산책 동행', icon: 'leash', run: () => toggleCompanion(near) };
   }
   if (fz) act = { key: 'it:' + fz.id, label: '낚시하기', icon: 'rod', run: () => useInteract(fz) };
   else if (fa) act = fa;
+  else if (hz) act = { key: 'it:' + hz.id, label: hz.kind === 'home' ? '집에 들어가기' : '밖으로 나가기', icon: 'home', run: () => useInteract(hz) };
   // 가구 놓기 모드
   const sel = G.sel;
   if (FURN[sel] && G.save.owned[sel] > 0) {
@@ -461,7 +469,7 @@ function computeActions() {
   if (!act) {
     let best = null, bd = 1e9;
     for (const it of W.interacts) { const d = dist(it, pl.x, pl.y); if (d < it.r && d < bd) { bd = d; best = it; } }
-    if (best) act = { key: 'it:' + best.id, label: best.kind === 'shop' ? '상점 구경하기' : best.kind === 'home' ? '집에 들어가기' : best.kind === 'wip' ? best.label + ' (준비 중)' : best.label, icon: best.kind === 'fish' ? 'rod' : best.kind === 'shop' ? 'shop' : best.kind === 'home' ? 'home' : 'sign', run: () => useInteract(best) };
+    if (best) act = { key: 'it:' + best.id, label: best.kind === 'shop' ? '상점 구경하기' : best.kind === 'home' ? '집에 들어가기' : best.kind === 'exit' ? '밖으로 나가기' : best.kind === 'wip' ? best.label + ' (준비 중)' : best.label, icon: best.kind === 'fish' ? 'rod' : best.kind === 'shop' ? 'shop' : best.kind === 'home' || best.kind === 'exit' ? 'home' : 'sign', run: () => useInteract(best) };
   }
   if (!act) {
     for (const f of G.save.placed) if (Math.hypot((f.tx + FURN[f.type].w / 2) * TS - pl.x, (f.ty + .5) * TS - pl.y) < 22) { act = { key: 'pick:' + f.uid, label: `${FURN[f.type].name} 치우기`, icon: 'box', run: () => pickFurn(f) }; break; }
@@ -495,7 +503,9 @@ async function gather(s) {
   await persist();
 }
 function useInteract(it) {
-  if (it.kind === 'farm') openFarm();
+  if (it.kind === 'home') enterHouse();
+  else if (it.kind === 'exit') exitHouse();
+  else if (it.kind === 'farm') openFarm();
   else if (it.kind === 'fish') startFishing(it);
   else if (it.kind === 'shop') openShop();
   else openInfo(it.label, it.text, it.kind === 'wip');
@@ -546,6 +556,21 @@ function drawFishing(g, sc) {
   }
 }
 
+/* ---- 집 들어가기 / 나가기: 누를 때만 이동하므로 문 앞에서 반복 입장되지 않는다 ---- */
+const DOOR_OUT = { x: 17.5 * 16, y: 49.2 * 16 };
+function resetInput() { G.joy.dx = 0; G.joy.dy = 0; G.joy.id = null; G.keys = {}; const kn = G.root.querySelector('.vg-knob'); if (kn) kn.style.transform = ''; G.player.moving = false; G.player.t = 0; }
+function placePets(cx, cy) { G.pets.forEach((q, i) => { const [x, y] = findFree(cx + (i % 2 ? 1 : -1) * (14 + i * 6), cy - 6 - (i >> 1) * 8, 6, 4); q.x = x; q.y = y; q.state = 'idle'; q.target = null; q.timer = 1 + i * .4; q.moving = false; }); }
+async function enterHouse() {
+  if (G.indoor || G.doorCd > 0 || G.modal) return;
+  G.fishing = null; G.outWorld = G.world; G.world = G.inWorld || (G.inWorld = buildInterior()); G.indoor = true;
+  const sp = G.world.spawn; G.player.x = sp.x; G.player.y = sp.y; G.player.dir = 'up'; resetInput(); placePets(sp.x, sp.y - 34);
+  G.doorCd = .8; G.zoneId = 'indoor'; showZone('우리 집'); setZone('home'); G.actKey = '@'; await persist();
+}
+async function exitHouse() {
+  if (!G.indoor || G.doorCd > 0) return;
+  G.world = G.outWorld; G.indoor = false; G.player.x = DOOR_OUT.x; G.player.y = DOOR_OUT.y; G.player.dir = 'down'; resetInput(); placePets(DOOR_OUT.x, DOOR_OUT.y);
+  G.doorCd = .8; G.zoneId = null; G.actKey = '@'; await persist();
+}
 /* ---- 농사 동작: 앞의 밭 한 칸에 대해 상황에 맞는 버튼 하나 ---- */
 function farmTarget() {
   const pl = G.player, F = G.save.farm, dx = { left: -1, right: 1, up: 0, down: 0 }[pl.dir], dy = { left: 0, right: 0, up: -1, down: 1 }[pl.dir];
@@ -663,7 +688,7 @@ function nightAmount() {
 
 function render() {
   const { world, cam, vw, vh } = G, g = G.g, sc = G.sc;
-  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#2d5a2a'; g.fillRect(0, 0, G.cv.width, G.cv.height);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = G.indoor ? '#1d1712' : '#2d5a2a'; g.fillRect(0, 0, G.cv.width, G.cv.height);
   g.imageSmoothingEnabled = false;
   const ox = Math.round(cam.x * sc), oy = Math.round(cam.y * sc), cx = ox / sc, cy = oy / sc; // 카메라는 장치 픽셀 단위로만 반올림
   g.setTransform(sc, 0, 0, sc, -ox, -oy);
@@ -673,23 +698,23 @@ function render() {
   g.fillStyle = '#ffffff';
   for (const [x, y, ph] of world.waterPts) { if (x < cx - 4 || x > cx + vw + 4 || y < cy - 4 || y > cy + vh + 4) continue; const a = Math.sin(G.t * 1.6 + ph); if (a > .72) { g.globalAlpha = (a - .72) * 3; g.fillRect(x, y, 3, 1); g.fillRect(x + 1, y - 1, 1, 1); } }
   g.globalAlpha = 1;
-  drawFarm(g, cx, cy, vw, vh);
+  if (!G.indoor) drawFarm(g, cx, cy, vw, vh);
   // 깊이 정렬
   const list = [];
   for (const o of world.objects) { const sp = o.spr; if (o.x + sp.w < cx - 8 || o.x - sp.w > cx + vw + 8 || o.y - sp.h > cy + vh + 8 || o.y + 8 < cy) continue; const hide = (o.kind === 'tree' || o.kind === 'house' || o.kind === 'shop' || o.kind === 'mine' || o.kind === 'windmill') && G.player.y < o.y && G.player.y > o.y - sp.h * .9 && Math.abs(G.player.x - o.x) < sp.w * .46; // 뒤에 서면 반투명
     list.push({ sy: o.sy, f: () => { const frame = o.frames ? o.frames[((Math.floor(G.t * 2) % o.frames.length) + o.frames.length) % o.frames.length] : sp; if (hide) g.globalAlpha = .5; drawSpr(g, frame, o.x, o.y); g.globalAlpha = 1; } }); }
   for (const s of world.spots) { if (s.x < cx - 20 || s.x > cx + vw + 20 || s.y < cy - 10 || s.y > cy + vh + 30) continue; const act = spotActive(s), spr = act ? s.sprites.full : s.sprites.empty; list.push({ sy: s.y, f: () => { drawSpr(g, spr, s.x, s.y); if (act) { const a = (Math.sin(G.t * 3 + s.x) + 1) / 2; if (a > .5) drawSpr(g, sparkSpr(), s.x + 8, s.y - 18 - a * 2); } } }); }
-  for (const f of G.save.placed) { const def = FURN[f.type], spr = def.spr(), x = (f.tx + def.w / 2) * TS, y = (f.ty + 1) * TS - 2; list.push({ sy: def.flat ? f.ty * TS - 1 : y, f: () => drawSpr(g, spr, x, y) }); }
+  if (!G.indoor) for (const f of G.save.placed) { const def = FURN[f.type], spr = def.spr(), x = (f.tx + def.w / 2) * TS, y = (f.ty + 1) * TS - 2; list.push({ sy: def.flat ? f.ty * TS - 1 : y, f: () => drawSpr(g, spr, x, y) }); }
   const pl = G.player;
   list.push({ sy: pl.y, f: () => { const fr = pl.moving ? [1, 0, 2, 0][Math.floor(pl.t / .13) % 4] : 0; const br = pl.moving ? 0 : (Math.sin(G.t * 2.3) > .55 ? -1 : 0); shadow(g, pl.x, pl.y, 8); drawSpr(g, playerFrame(pl.dir, fr, G.save.look), pl.x, pl.y + br, CHAR_SCALE, pl.dir === 'right'); } });
   for (const pet of G.pets) list.push({ sy: pet.y, f: () => { const pose = pet.state === 'rest' ? 'rest' : pet.state === 'happy' ? 'happy' : pet.moving ? (Math.floor(pet.anim / .18) % 2 ? 'walk1' : 'walk2') : 'stand'; const d = pet.state === 'rest' ? (pet.dir === 'right' ? 'right' : 'left') : pet.dir; shadow(g, pet.x, pet.y, pet.state === 'rest' ? 10 : 8); const bounce = pet.state === 'happy' ? -Math.abs(Math.sin(pet.anim * 9)) * 3 : (!pet.moving && pet.state !== 'rest' && Math.sin(G.t * 2.6 + pet.speed) > .5 ? -1 : 0); drawSpr(g, petFrame(pet.look, d, pose), pet.x, pet.y + bounce, CHAR_SCALE, d === 'right'); } });
   list.sort((a, b) => a.sy - b.sy);
   for (const it of list) it.f();
   // 놓기 미리보기
-  if (FURN[G.sel] && G.save.owned[G.sel] > 0) { const gh = ghost(), def = FURN[G.sel]; g.globalAlpha = .6; drawSpr(g, def.spr(), (gh.tx + def.w / 2) * TS, (gh.ty + 1) * TS - 2); g.globalAlpha = .45; g.fillStyle = gh.ok ? '#6dff8a' : '#ff6a6a'; g.fillRect(gh.tx * TS, gh.ty * TS, def.w * TS, TS); g.globalAlpha = 1; }
+  if (!G.indoor && FURN[G.sel] && G.save.owned[G.sel] > 0) { const gh = ghost(), def = FURN[G.sel]; g.globalAlpha = .6; drawSpr(g, def.spr(), (gh.tx + def.w / 2) * TS, (gh.ty + 1) * TS - 2); g.globalAlpha = .45; g.fillStyle = gh.ok ? '#6dff8a' : '#ff6a6a'; g.fillRect(gh.tx * TS, gh.ty * TS, def.w * TS, TS); g.globalAlpha = 1; }
   drawFishing(g, sc);
   // 나비
-  if (nightAmount() < .5) for (const f of G.flies) { const x = f.hx + Math.sin(G.t * .8 + f.ph) * 28, y = f.hy + Math.cos(G.t * 1.1 + f.ph) * 12 + Math.sin(G.t * 5 + f.ph) * 1.5; if (x < cx - 8 || x > cx + vw + 8 || y < cy - 8 || y > cy + vh + 8) continue; drawSpr(g, flySpr(f.c, Math.floor(G.t * 7 + f.ph * 3) % 2 === 0), x, y); }
+  if (!G.indoor && nightAmount() < .5) for (const f of G.flies) { const x = f.hx + Math.sin(G.t * .8 + f.ph) * 28, y = f.hy + Math.cos(G.t * 1.1 + f.ph) * 12 + Math.sin(G.t * 5 + f.ph) * 1.5; if (x < cx - 8 || x > cx + vw + 8 || y < cy - 8 || y > cy + vh + 8) continue; drawSpr(g, flySpr(f.c, Math.floor(G.t * 7 + f.ph * 3) % 2 === 0), x, y); }
   // 굴뚝 연기
   for (const sm of world.smoke) for (let i = 0; i < 5; i++) { const ph = ((G.t * .25 + i / 5) % 1), x = sm.x + Math.sin(ph * 6 + i) * 4 + ph * 8, y = sm.y - ph * 26; g.globalAlpha = (1 - ph) * .7; g.fillStyle = '#ffffff'; g.fillRect(Math.round(x - 2 - ph * 3), Math.round(y), 4 + ph * 6, 3 + ph * 3); }
   g.globalAlpha = 1;
@@ -703,7 +728,7 @@ function render() {
   // 크리스마스 불빛(깜빡임)
   if (WINTER && !G.indoor) for (const l of world.xmas) { if (l.x < cx - 8 || l.x > cx + vw + 8 || l.y < cy - 8 || l.y > cy + vh + 8) continue; const on = Math.sin(G.t * 3 + l.ph) > -.35; g.fillStyle = on ? l.c : '#6a5a50'; g.fillRect(Math.round(l.x), Math.round(l.y), 2, 2); if (on) { g.globalAlpha = .28; g.fillRect(Math.round(l.x) - 1, Math.round(l.y) - 1, 4, 4); g.globalAlpha = 1; } }
   // 밤 / 저녁 색감 + 등불
-  const night = nightAmount();
+  const night = G.indoor ? 0 : nightAmount();
   if (night > 0) {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = `rgba(16,24,70,${.5 * night})`; g.fillRect(0, 0, G.cv.width, G.cv.height);
@@ -712,7 +737,7 @@ function render() {
     const placedGlows = G.save.placed.filter(f => FURN[f.type].glow).map(f => ({ x: (f.tx + .5) * TS, y: (f.ty + 1) * TS - 30, r: 30 }));
     for (const l of [...world.lamps, ...world.glows, ...placedGlows]) { if (l.x < cx - 60 || l.x > cx + vw + 60 || l.y < cy - 60 || l.y > cy + vh + 60) continue; const gr = g.createRadialGradient(l.x, l.y, 0, l.x, l.y, l.r); gr.addColorStop(0, `rgba(255,205,110,${.55 * night})`); gr.addColorStop(1, 'rgba(255,205,110,0)'); g.fillStyle = gr; g.fillRect(l.x - l.r, l.y - l.r, l.r * 2, l.r * 2); }
     g.globalCompositeOperation = 'source-over';
-  } else if (new Date().getHours() === 17) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgba(255,150,70,.1)'; g.fillRect(0, 0, G.cv.width, G.cv.height); }
+  } else if (!G.indoor && new Date().getHours() === 17) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgba(255,150,70,.1)'; g.fillRect(0, 0, G.cv.width, G.cv.height); }
   // 눈송이 (화면 좌표, 최대 70개)
   if (WINTER && !G.indoor && G.flakes) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#ffffff'; g.globalAlpha = .85; const sz = Math.max(3, Math.round(sc * 1.6)); for (const f of G.flakes) { const fx = Math.round(f.x * G.cv.width), fy = Math.round(f.y * G.cv.height), z = sz * f.s; g.fillStyle = '#8fb4dc'; g.fillRect(fx - 1, fy - 1, z + 2, z + 2); g.fillStyle = '#ffffff'; g.fillRect(fx, fy, z, z); } g.globalAlpha = 1; g.setTransform(sc, 0, 0, sc, -ox, -oy); }
   // 떠오르는 글자 (DOM 대신 캔버스 위에 또렷하게)
@@ -746,10 +771,15 @@ function frame(ts) {
     const steps = Math.ceil(dt / .034); for (let i = 0; i < steps; i++) { updatePlayer(dt / steps); updatePets(dt / steps); } // 프레임이 느려도 같은 속도·충돌 유지
     updateParticles(dt); updateFishing(dt); if (WINTER && !G.indoor) { G.flakes = G.flakes || makeFlakes(); stepFlakes(G.flakes, dt); }
     // 카메라
-    const tx = clamp(G.player.x - G.vw / 2, 0, GW - G.vw), ty = clamp(G.player.y - G.vh * .58, 0, GH - G.vh);
+    G.doorCd = Math.max(0, (G.doorCd || 0) - dt);
+    let tx, ty;
+    if (G.indoor) { // 방이 화면보다 작으면 가운데에 두고, 크면 방 안에서만 따라간다
+      const R = ROOM_PX, fit = (p, lo, hi, v) => (hi - lo <= v ? (lo + hi) / 2 - v / 2 : clamp(p - v / 2, lo, hi - v));
+      tx = fit(G.player.x, R.x0, R.x1, G.vw); ty = fit(G.player.y, R.y0, R.y1, G.vh);
+    } else { tx = clamp(G.player.x - G.vw / 2, 0, GW - G.vw); ty = clamp(G.player.y - G.vh * .58, 0, GH - G.vh); }
     G.cam.x = tx; G.cam.y = ty;
     // 구역 이름
-    const z = zoneAt(G.player.x, G.player.y);
+    const z = G.indoor ? null : zoneAt(G.player.x, G.player.y);
     if (z && z.id !== G.zoneId) { G.zoneId = z.id; showZone(z.name); setZone(z.id); }
     // 행동 버튼
     const { act, act2 } = computeActions();
@@ -863,7 +893,7 @@ function paintHud() {
   G.lvEl.textContent = ch ? `${fp.name} · 친밀도 Lv.${lv}` : `${fp.name}`;
   G.heartBar.style.width = (ch ? Math.round(((xp - levelFloor(lv)) / (levelFloor(lv + 1) - levelFloor(lv))) * 100) : 0) + '%'; // 친밀도: 시간이 지나도 줄지 않는다
   const done = G.world.spots.filter(s => !spotActive(s)).length;
-  G.starBar.style.width = Math.round(done / G.world.spots.length * 100) + '%'; // 오늘 채집 진행
+  G.starBar.style.width = (G.indoor ? 0 : Math.round(done / G.world.spots.length * 100)) + '%'; // 오늘 채집 진행
   G.coinEl.textContent = wallet().toLocaleString('ko-KR');
   // 핫바
   const slots = [['basket', '바구니', null, null], ...Object.keys(ITEMS).map(k => [k, ITEMS[k].name, G.save.bag[k], itemIconURL(k)]), ...Object.keys(FURN).filter(k => G.save.owned[k] > 0 || G.sel === k).map(k => [k, FURN[k].name, G.save.owned[k], furnIcon(k)]), ['seed', curSeed() ? CROPS[curSeed()].name + ' 씨앗' : '씨앗', curSeed() ? G.save.farm.seeds[curSeed()] : 0, curSeed() ? cropIcon(curSeed()) : iconURL(new Pix(1, 1).done(), 1)]];
@@ -902,11 +932,12 @@ const MAP_LABELS = [['집과 정원', 17.5, 54, 'home'], ['마을 광장·상점
 function openMap() { // 실제 월드 데이터를 그대로 줄여서 보여 준다 (확인용, 순간이동 없음)
   const W = GW, Hh = GH, k = .5, cv = h('canvas', { class: 'vg-mapcv', width: W * k, height: Hh * k });
   const g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
-  g.drawImage(G.world.ground, 0, 0, W * k, Hh * k);
-  for (const o of G.world.objects) { const s = o.spr; g.drawImage(s.cv, (o.x - s.ax) * k, (o.y - s.ay) * k, s.w * k, s.h * k); }
+  const MW = G.indoor ? G.outWorld : G.world; // 집 안에서도 지도는 바깥 마을을 보여 준다
+  g.drawImage(MW.ground, 0, 0, W * k, Hh * k);
+  for (const o of MW.objects) { const s = o.spr; g.drawImage(s.cv, (o.x - s.ax) * k, (o.y - s.ay) * k, s.w * k, s.h * k); }
   const me = h('div', { class: 'vg-me' }, h('i', {}));
   const wrap = h('div', { class: 'vg-mapwrap' }, cv, ...MAP_LABELS.map(([name, tx, ty]) => h('span', { class: 'vg-maplabel', style: `left:${tx / 96 * 100}%;top:${ty / 64 * 100}%` }, name)), me);
-  const place = () => { me.style.left = (G.player.x / GW * 100) + '%'; me.style.top = (G.player.y / GH * 100) + '%'; };
+  const place = () => { const mp = G.indoor ? DOOR_OUT : G.player; me.style.left = (mp.x / GW * 100) + '%'; me.style.top = (mp.y / GH * 100) + '%'; };
   place();
   const close = modal('마을 전체 지도', h('div', {}, wrap, h('p', { class: 'vg-note' }, '깜빡이는 빨간 점이 지금 내 위치예요. 지도는 보기만 할 수 있어요.')), { wide: true, map: true });
 }

@@ -483,3 +483,4 @@ export function snowman() {
     for (const y of [15, 19, 23]) p.set(11, y, '#3a3744');
   }, { ay: 32 });
 }
+export const mkSprite = mk;
