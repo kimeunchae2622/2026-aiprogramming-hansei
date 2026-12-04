@@ -646,7 +646,7 @@ function buildUI() {
   const bagBtn = h('button', { class: 'vg-panel vg-round', 'aria-label': '가방', onclick: () => openBag() }, h('img', { src: pxIcon('bag'), alt: '' }));
   const gearBtn = h('button', { class: 'vg-panel vg-round', 'aria-label': '설정', onclick: () => openSettings() }, h('img', { src: pxIcon('gear'), alt: '' }));
   const mapBtn = h('button', { class: 'vg-panel vg-round', 'aria-label': '전체 지도', onclick: () => openMap() }, h('img', { src: pxIcon('map'), alt: '' }));
-  const tr = h('div', { class: 'vg-tr' }, coin, bagBtn, gearBtn); // 전체 지도 버튼(mapBtn)은 지도 단계에서 연결
+  const tr = h('div', { class: 'vg-tr' }, coin, mapBtn, bagBtn, gearBtn);
   G.actImg = h('img', { src: pxIcon('paw'), alt: '' }); G.actLabel = h('span', { class: 'vg-act-label' });
   G.actBtn = h('button', { class: 'vg-act', 'aria-label': '행동', onclick: () => doMain() }, G.actImg);
   G.actWrap = h('div', { class: 'vg-act-wrap' }, G.actLabel, G.actBtn);
@@ -745,7 +745,7 @@ function showHelp() {
     h('p', {}, '🧺 반짝이는 꽃·열매·나뭇가지·조각을 모아 보세요'), h('p', {}, '🛍️ 광장 상점에서 정원 가구를 사서 우리 집 정원에 놓을 수 있어요'),
     h('button', { class: 'vg-btn big', onclick: () => G.modal && G.modal.close() }, '시작하기')));
 }
-const MAP_LABELS = [['집과 정원', 17.5, 54, 'home'], ['마을 광장·상점', 52, 53.5, 'plaza'], ['속삭이는 숲', 30, 9, 'forest'], ['호수', 86, 36, 'lake'], ['낚시터', 75, 36, 'pier'], ['농장', 80, 57.5, 'farm'], ['광산 입구', 80.5, 6, 'mine']];
+const MAP_LABELS = [['집과 정원', 17.5, 54, 'home'], ['마을 광장·상점', 52, 53.5, 'plaza'], ['속삭이는 숲', 30, 9, 'forest'], ['호수', 88, 31, 'lake'], ['낚시터', 75, 36, 'pier'], ['농장', 80, 57.5, 'farm'], ['광산 입구', 80.5, 6, 'mine']];
 function openMap() { // 실제 월드 데이터를 그대로 줄여서 보여 준다 (확인용, 순간이동 없음)
   const W = GW, Hh = GH, k = .5, cv = h('canvas', { class: 'vg-mapcv', width: W * k, height: Hh * k });
   const g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
