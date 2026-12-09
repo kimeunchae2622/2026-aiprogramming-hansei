@@ -3,7 +3,7 @@ import * as db from '../db.js';
 import { h } from '../util.js';
 import { Pix, iconURL, rng } from './pixel.js';
 import * as P from './props.js';
-import { startAudio, stopAudio, setZone, setAudio, getAudio, sanitizeAudio, suspendAudio, resumeAudio, sfx } from './audio.js';
+import { setAudioGuard, startAudio, stopAudio, setZone, setAudio, getAudio, sanitizeAudio, suspendAudio, resumeAudio, sfx } from './audio.js';
 import { WINTER, makeFlakes, stepFlakes } from './winter.js';
 import { softSprite } from './paint.js';
 import { buildInterior, ROOM_PX } from './interior.js';
@@ -227,7 +227,7 @@ export async function openVillage(ctx) {
   try { history.pushState({ village: 1 }, ''); pushed = true; } catch { pushed = false; }
   popHandler = () => { if (!G || !pushed) return; if (G.modal) { G.modal.close(); try { history.pushState({ village: 1 }, ''); } catch { /* 무시 */ } return; } pushed = false; closeNow(); }; // 뒤로 가기: 열린 창부터 닫는다
   window.addEventListener('popstate', popHandler);
-  resize(); startAudio(G.save.audio);
+  resize(); setAudioGuard(() => !!G && !G.closing); startAudio(G.save.audio);
   G.last = 0; G.raf = requestAnimationFrame(frame);
   // 오랜만에 오면 반려동물이 반갑게 다가온다 (배고픔·호감도 하락 같은 벌은 전혀 없음)
   if (G.save.lastVisit && Date.now() - G.save.lastVisit > 6 * 3600000) {
@@ -250,6 +250,7 @@ export async function closeVillage() {
 async function closeNow() {
   if (!G || G.closing) return;
   G.closing = true;
+  stopAudio(); // 나가기를 누른 즉시 소리부터 끈다 (저장이 오래 걸려도 계속 들리지 않게)
   cancelAnimationFrame(G.raf);
   await persist();
   window.removeEventListener('resize', resize); window.removeEventListener('orientationchange', resize);
