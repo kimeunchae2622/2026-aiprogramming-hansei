@@ -223,7 +223,7 @@ export async function openVillage(ctx) {
   window.addEventListener('resize', resize); window.addEventListener('orientationchange', resize);
   document.addEventListener('keydown', onKey); document.addEventListener('keyup', onKey);
   document.addEventListener('visibilitychange', onVis);
-  window.addEventListener('pagehide', persist);
+  window.addEventListener('pagehide', persist); window.addEventListener('pagehide', suspendAudio);
   try { history.pushState({ village: 1 }, ''); pushed = true; } catch { pushed = false; }
   popHandler = () => { if (!G || !pushed) return; if (G.modal) { G.modal.close(); try { history.pushState({ village: 1 }, ''); } catch { /* 무시 */ } return; } pushed = false; closeNow(); }; // 뒤로 가기: 열린 창부터 닫는다
   window.addEventListener('popstate', popHandler);
@@ -254,7 +254,7 @@ async function closeNow() {
   await persist();
   window.removeEventListener('resize', resize); window.removeEventListener('orientationchange', resize);
   document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKey);
-  document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', persist);
+  document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', persist); window.removeEventListener('pagehide', suspendAudio);
   window.removeEventListener('popstate', popHandler); pushed = false;
   stopAudio(); G.root.remove();
   const ctx = G.ctx;
@@ -771,7 +771,7 @@ function render() {
   const ox = Math.round(cam.x * sc), oy = Math.round(cam.y * sc), cx = ox / sc, cy = oy / sc; // 카메라는 장치 픽셀 단위로만 반올림
   g.setTransform(sc, 0, 0, sc, -ox, -oy);
   const gx = Math.floor(cx), gy = Math.floor(cy);
-  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.imageSmoothingEnabled = false; g.imageSmoothingQuality = 'high';
   g.drawImage(world.ground, gx, gy, vw + 2, vh + 2, gx, gy, vw + 2, vh + 2);
   g.imageSmoothingEnabled = false;
   // 물 반짝임
@@ -782,14 +782,14 @@ function render() {
   // 깊이 정렬
   const list = [];
   for (const o of world.objects) { const sp = o.spr; if (o.x + sp.w < cx - 8 || o.x - sp.w > cx + vw + 8 || o.y - sp.h > cy + vh + 8 || o.y + 8 < cy) continue; const hide = (o.kind === 'tree' || o.kind === 'house' || o.kind === 'shop' || o.kind === 'mine' || o.kind === 'windmill') && G.player.y < o.y && G.player.y > o.y - sp.h * .9 && Math.abs(G.player.x - o.x) < sp.w * .46; // 뒤에 서면 반투명
-    list.push({ sy: o.sy, f: () => { g.imageSmoothingEnabled = true; if (BIG_KINDS[o.kind]) softShadow(g, o); const frame = o.frames ? o.frames[((Math.floor(G.t * 2) % o.frames.length) + o.frames.length) % o.frames.length] : sp; if (hide) g.globalAlpha = .5; drawSpr(g, frame, o.x, o.y); g.globalAlpha = 1; g.imageSmoothingEnabled = false; } }); }
-  for (const s of world.spots) { if (s.x < cx - 20 || s.x > cx + vw + 20 || s.y < cy - 10 || s.y > cy + vh + 30) continue; const act = spotActive(s), spr = act ? s.sprites.full : s.sprites.empty; list.push({ sy: s.y, f: () => { g.imageSmoothingEnabled = true; drawSpr(g, spr, s.x, s.y); if (act) { const a = (Math.sin(G.t * 3 + s.x) + 1) / 2; if (a > .5) drawSpr(g, sparkSpr(), s.x + 8, s.y - 18 - a * 2); } } }); }
-  if (!G.indoor) for (const f of G.save.placed) { const def = FURN[f.type], spr = def.spr(), x = (f.tx + def.w / 2) * TS, y = (f.ty + 1) * TS - 2; list.push({ sy: def.flat ? f.ty * TS - 1 : y, f: () => { g.imageSmoothingEnabled = true; drawSpr(g, spr, x, y); } }); }
+    list.push({ sy: o.sy, f: () => { g.imageSmoothingEnabled = false; if (BIG_KINDS[o.kind]) softShadow(g, o); const frame = o.frames ? o.frames[((Math.floor(G.t * 2) % o.frames.length) + o.frames.length) % o.frames.length] : sp; if (hide) g.globalAlpha = .5; drawSpr(g, frame, o.x, o.y); g.globalAlpha = 1; g.imageSmoothingEnabled = false; } }); }
+  for (const s of world.spots) { if (s.x < cx - 20 || s.x > cx + vw + 20 || s.y < cy - 10 || s.y > cy + vh + 30) continue; const act = spotActive(s), spr = act ? s.sprites.full : s.sprites.empty; list.push({ sy: s.y, f: () => { g.imageSmoothingEnabled = false; drawSpr(g, spr, s.x, s.y); if (act) { const a = (Math.sin(G.t * 3 + s.x) + 1) / 2; if (a > .5) drawSpr(g, sparkSpr(), s.x + 8, s.y - 18 - a * 2); } } }); }
+  if (!G.indoor) for (const f of G.save.placed) { const def = FURN[f.type], spr = def.spr(), x = (f.tx + def.w / 2) * TS, y = (f.ty + 1) * TS - 2; list.push({ sy: def.flat ? f.ty * TS - 1 : y, f: () => { g.imageSmoothingEnabled = false; drawSpr(g, spr, x, y); } }); }
   if (G.indoor && G.area === 'mine') for (const nd of world.nodes) {
     if (nd.x < cx - 30 || nd.x > cx + vw + 30 || nd.y < cy - 10 || nd.y > cy + vh + 50) continue;
     const act = nodeActive(nd), spr = nodeSprite(nd.kind, !act), mining = G.mining && G.mining.n === nd;
     list.push({ sy: nd.y, f: () => {
-      g.imageSmoothingEnabled = true;
+      g.imageSmoothingEnabled = false;
       drawSpr(g, spr, nd.x + (nd.shake ? Math.round(Math.sin(G.t * 60) * 1.2) : 0), nd.y);
       if (act && nd.prog > 0) { const w = 24, f = Math.min(1, nd.prog / needPts(nd)); g.fillStyle = 'rgba(30,20,10,.75)'; g.fillRect(Math.round(nd.x - w / 2) - 1, Math.round(nd.y - spr.h - 3), w + 2, 5); g.fillStyle = mining ? '#ffd24a' : '#c9a063'; g.fillRect(Math.round(nd.x - w / 2), Math.round(nd.y - spr.h - 2), Math.round(w * f), 3); }
     } });
@@ -927,7 +927,10 @@ function buildUI() {
   const bagBtn = h('button', { class: 'vg-panel vg-round', 'aria-label': '가방', onclick: () => openBag() }, h('img', { src: pxIcon('bag'), alt: '' }));
   const gearBtn = h('button', { class: 'vg-panel vg-round', 'aria-label': '설정', onclick: () => openSettings() }, h('img', { src: pxIcon('gear'), alt: '' }));
   const mapBtn = h('button', { class: 'vg-panel vg-round', 'aria-label': '전체 지도', onclick: () => openMap() }, h('img', { src: pxIcon('map'), alt: '' }));
-  const tr = h('div', { class: 'vg-tr' }, coin, mapBtn, bagBtn, gearBtn);
+  const musicBtn = h('button', { class: 'vg-panel vg-round vg-music', 'aria-label': '배경음악 켜기/끄기' }, getAudio().music ? '🎵' : '🔇');
+  musicBtn.addEventListener('click', () => { const on = !getAudio().music; setAudio({ music: on }); G.save.audio = { ...getAudio() }; G.dirty = true; musicBtn.textContent = on ? '🎵' : '🔇'; toast(on ? '배경음악을 켰어요' : '배경음악을 껐어요'); });
+  G.musicBtn = musicBtn;
+  const tr = h('div', { class: 'vg-tr' }, coin, musicBtn, mapBtn, bagBtn, gearBtn);
   G.actImg = h('img', { src: pxIcon('paw'), alt: '' }); G.actLabel = h('span', { class: 'vg-act-label' });
   G.actBtn = h('button', { class: 'vg-act', 'aria-label': '행동', onclick: () => doMain() }, G.actImg);
   G.actWrap = h('div', { class: 'vg-act-wrap' }, G.actLabel, G.actBtn);
@@ -1051,7 +1054,7 @@ function openBag() {
 }
 function audioRows() {
   const A = getAudio(), save = () => { G.save.audio = { ...getAudio() }; G.dirty = true; };
-  const tog = (key, on, off) => { const b = h('button', { class: 'vg-btn', onclick: () => { setAudio({ [key]: !getAudio()[key] }); b.textContent = getAudio()[key] ? on : off; save(); sfx('tap'); } }, A[key] ? on : off); return b; };
+  const tog = (key, on, off) => { const b = h('button', { class: 'vg-btn', onclick: () => { setAudio({ [key]: !getAudio()[key] }); if (key === 'music' && G.musicBtn) G.musicBtn.textContent = getAudio().music ? '🎵' : '🔇'; b.textContent = getAudio()[key] ? on : off; save(); sfx('tap'); } }, A[key] ? on : off); return b; };
   const rng = (key, label) => h('label', { class: 'vg-lab' }, label, h('input', { type: 'range', min: 0, max: 100, value: Math.round(A[key] * 100), 'aria-label': label, oninput: e => { setAudio({ [key]: e.target.value / 100 }); save(); }, onchange: () => sfx('tap') }));
   return h('div', { class: 'vg-info' }, tog('music', '🎵 배경음악 켜짐', '🔇 배경음악 꺼짐'), rng('vol', '음악 크기'), tog('sfx', '🔔 효과음 켜짐', '🔕 효과음 꺼짐'), rng('sfxVol', '효과음 크기'));
 }

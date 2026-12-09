@@ -12,7 +12,7 @@ export function softCanvas(src, k = 2, mix = .55) {
   const blur = mkCanvas(w * k, h * k), gb = blur.getContext('2d'); gb.imageSmoothingEnabled = true; gb.drawImage(half, 0, 0, w * k, h * k);
   // 흐린 층 위에 또렷한 층을 얹어 윤곽은 남기고 계단은 지운다
   const out = mkCanvas(w * k, h * k), go = out.getContext('2d'); go.imageSmoothingEnabled = true;
-  go.drawImage(blur, 0, 0); go.globalAlpha = 1 - mix * .6; go.drawImage(hi, 0, 0); go.globalAlpha = 1;
+  go.globalAlpha = .35; go.drawImage(blur, 0, 0); go.globalAlpha = 1; go.drawImage(hi, 0, 0); // 윤곽은 또렷하게, 계단만 부드럽게
   return out;
 }
 export function softSprite(spr, k = 2) {
@@ -24,11 +24,11 @@ export function softGround(cv, blurPx = 1.1) {
   const g = cv.getContext('2d'), w = cv.width, h = cv.height, tmp = mkCanvas(w, h), gt = tmp.getContext('2d');
   gt.drawImage(cv, 0, 0);
   const small = mkCanvas(w / 2, h / 2), gs = small.getContext('2d'); gs.imageSmoothingEnabled = true; gs.drawImage(tmp, 0, 0, w / 2, h / 2);
-  g.imageSmoothingEnabled = true; g.globalAlpha = .62; g.drawImage(small, 0, 0, w, h); g.globalAlpha = 1;
+  g.imageSmoothingEnabled = true; g.globalAlpha = .16; g.drawImage(small, 0, 0, w, h); g.globalAlpha = 1;
   // 따뜻한 빛과 서늘한 그늘이 번갈아 나타나는 큰 얼룩
   for (let i = 0; i < 70; i++) {
     const x = ((i * 7919) % 997) / 997 * w, y = ((i * 6007) % 991) / 991 * h, r = 90 + (i * 37) % 140, warm = i % 2 === 0;
-    const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, warm ? 'rgba(255,240,215,.10)' : 'rgba(150,170,215,.09)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, warm ? 'rgba(255,240,215,.05)' : 'rgba(150,170,215,.05)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
   }
 }

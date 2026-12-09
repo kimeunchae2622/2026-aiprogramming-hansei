@@ -138,3 +138,5 @@
 .vg-maplabel { position: absolute; transform: translate(-50%, -50%); background: rgba(255, 246, 220, .93); color: #5a3a1e; border: calc(2 * var(--a)) solid #a8703c; border-radius: 999px; padding: calc(1 * var(--a)) calc(8 * var(--a)); font-size: calc(11 * var(--a)); font-weight: 800; white-space: nowrap; pointer-events: none; }
 .vg-me { position: absolute; width: 0; height: 0; pointer-events: none; } .vg-me i { position: absolute; left: calc(-7 * var(--a)); top: calc(-7 * var(--a)); width: calc(14 * var(--a)); height: calc(14 * var(--a)); border-radius: 50%; background: #e5384b; border: calc(3 * var(--a)) solid #fff; box-shadow: 0 0 0 calc(2 * var(--a)) #e5384b; animation: vgblink 1s ease-in-out infinite; }
 @keyframes vgblink { 50% { transform: scale(1.35); opacity: .65; } }
+
+.vg-music { font-size: calc(22 * var(--a)); line-height: 1; }
