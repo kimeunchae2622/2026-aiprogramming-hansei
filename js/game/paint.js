@@ -32,8 +32,10 @@ export function softGround(cv, blurPx = 1.1) {
     g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
   }
 }
-export function softWorld(world) {
+export function softWorld(world, keep = []) {
+  const g = world.ground.getContext('2d'), saved = keep.map(k => g.getImageData(k.x, k.y, k.w, k.h));
   softGround(world.ground, world.indoor ? .8 : 1.1);
-  for (const o of world.objects) { softSprite(o.spr); if (o.frames) for (const f of o.frames) softSprite(f); }
+  keep.forEach((k, i) => g.putImageData(saved[i], k.x, k.y)); // 지정한 구역은 처리 전 그대로
+  for (const o of world.objects) { if (o.spr.custom) continue; softSprite(o.spr); if (o.frames) for (const f of o.frames) softSprite(f); }
   for (const s of world.spots) if (s.sprites) for (const sp of Object.values(s.sprites)) softSprite(sp);
 }

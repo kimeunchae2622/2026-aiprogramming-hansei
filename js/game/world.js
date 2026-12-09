@@ -4,6 +4,7 @@ import { Pix, rng, rgb, mix, darken, lighten } from './pixel.js';
 import * as PP from './props.js';
 import { WINTER, winterizeWorld } from './winter.js';
 import { softWorld } from './paint.js';
+import * as GD from './garden.js';
 
 // 같은 인자로 부르면 같은 그림을 돌려준다 (나무 수백 그루를 매번 새로 그리지 않도록)
 const spriteCache = new Map();
@@ -219,7 +220,7 @@ export function buildWorld() {
   const addCol = (x0, y0, x1, y1) => world.cols.push({ x0, y0, x1, y1 });
   const add = (spr, tx, ty, o = {}) => {
     const ax = T(tx), ay = T(ty);
-    const ob = { spr, x: ax, y: ay, sy: ay + (o.sort || 0), id: o.id || null, kind: o.kind || 'prop', frames: o.frames || null };
+    const ob = { spr, x: ax, y: ay, sy: ay + (o.sort || 0), id: o.id || null, kind: o.kind || 'prop', frames: o.frames || null, custom: !!spr.custom };
     world.objects.push(ob);
     if (o.col) addCol(ax + o.col[0], ay + o.col[1], ax + o.col[2], ay + o.col[3]);
     occ.add(key(Math.floor(tx), Math.floor(ty)));
@@ -242,24 +243,30 @@ export function buildWorld() {
 
   (world.__plotTiles || []).forEach(([tx, ty]) => occ.add(ty * WW + tx));
   /* 7) 우리 집과 정원 */
-  const house = add(P.house(), 17.5, 47, { col: [-46, -22, 46, 0], kind: 'house' });
+  const house = add(GD.house(), 17.5, 47, { col: [-46, -22, 46, 0], kind: 'house' });
   world.smoke.push({ x: house.x + 30, y: house.y - 90 });
   world.glows.push({ x: house.x - 38, y: house.y - 32, r: 26 }, { x: house.x + 28, y: house.y - 32, r: 26 });
   world.interacts.push({ id: 'home-door', kind: 'home', x: T(17.5), y: T(48.2), r: 28, label: '우리 집', text: '집 안은 준비 중이에요. 정원에서 마음껏 놀아요!' });
-  tree('cherry', 9.5, 44, 1); tree('cherryS', 27.5, 42.6, 2); tree('big', 8, 58, 3); tree('treeS', 30, 58, 4);
+  const gtree = (kind, tx, ty, seed) => { // 정원 나무: 카툰 겨울 나무로 (위치·충돌은 기존과 같음)
+    const s = kind === 'cherry' ? GD.cherryWinter(seed, 'l') : kind === 'cherryS' ? GD.cherryWinter(seed, 's') : GD.treeRound(seed, kind === 'big');
+    const ob = add(s, tx, ty, { col: [-5, -6, 5, 0], kind: 'tree' });
+    if (kind === 'cherry' || kind === 'cherryS') world.petalTrees.push({ x: T(tx), y: T(ty) - (kind === 'cherry' ? 52 : 40), r: kind === 'cherry' ? 30 : 22 });
+    return ob;
+  };
+  gtree('cherry', 9.5, 44, 1); gtree('cherryS', 27.5, 42.6, 2); gtree('big', 8, 58, 3); gtree('treeS', 30, 58, 4);
   add(P.bench(), 24.2, 45.2, { col: [-13, -6, 13, 0] }); add(P.pot(2), 12.2, 47.4, { col: [-5, -4, 5, 0] }); add(P.pot(3), 22.8, 47.4, { col: [-5, -4, 5, 0] });
-  add(P.doghouse(), 10.5, 50.2, { col: [-18, -10, 18, 0] }); add(P.mailbox(), 30.2, 49.6, { col: [-4, -5, 4, 0] });
-  for (const [x, y] of [[14.2, 51.4], [21.2, 51.4]]) { add(P.lamp(), x, y, { col: [-3, -4, 3, 0], kind: 'lamp' }); world.lamps.push({ x: T(x), y: T(y) - 30, r: 44 }); }
+  add(GD.doghouse(), 10.5, 50.2, { col: [-18, -10, 18, 0] }); add(GD.mailbox(), 30.2, 49.6, { col: [-4, -5, 4, 0] });
+  for (const [x, y] of [[14.2, 51.4], [21.2, 51.4]]) { add(GD.lamp(), x, y, { col: [-3, -4, 3, 0], kind: 'lamp' }); world.lamps.push({ x: T(x), y: T(y) - 30, r: 44 }); }
   // 울타리
   const fence = (x0, y0, x1, y1, wood, gap) => {
-    for (let x = x0; x < x1; x++) for (const y of [y0, y1]) { if (gap && gap(x, y)) continue; add(P.fenceH(wood), x + .5, y + 1, { col: [-8, -7, 8, 0], kind: 'fence' }); }
-    for (let y = y0 + 1; y < y1; y++) for (const x of [x0, x1]) { if (gap && gap(x, y)) continue; add(P.fenceV(wood), x + .5, y + 1, { col: [-4, -16, 4, 0], kind: 'fence' }); }
+    for (let x = x0; x < x1; x++) for (const y of [y0, y1]) { if (gap && gap(x, y)) continue; add(wood ? P.fenceH(wood) : GD.fenceH(), x + .5, y + 1, { col: [-8, -7, 8, 0], kind: 'fence' }); }
+    for (let y = y0 + 1; y < y1; y++) for (const x of [x0, x1]) { if (gap && gap(x, y)) continue; add(wood ? P.fenceV(wood) : GD.fenceV(), x + .5, y + 1, { col: [-4, -16, 4, 0], kind: 'fence' }); }
   };
   fence(6, 37, 31, 60, false, (x, y) => x === 31 && y >= 50 && y <= 53);
   fence(70, 52, 93, 62, true, (x, y) => x === 70 && y >= 56 && y <= 58);
   const bloom = (fn, tx, ty, seed) => add(fn(seed), tx, ty, { col: [-8, -5, 8, 0], kind: 'bloom' });
   for (const [tx, ty, k] of [[12.8, 46.6, 0], [14.6, 46.8, 1], [20.4, 46.8, 2], [21.8, 46.4, 0], [10, 41.6, 1], [26, 40.2, 2], [8.2, 48.6, 0], [29, 54.6, 1], [29.2, 44, 2], [26.4, 48.4, 0], [8.6, 38.8, 2], [12, 38.6, 1], [17, 38.8, 0], [22, 38.8, 2], [28, 38.8, 1]])
-    bloom([P.hydrangea, P.lavender, P.tulips][k], tx, ty, tx * 3 + ty);
+    bloom([GD.hydrangea, GD.lavender, GD.tulips][k], tx, ty, tx * 3 + ty); // 정원 꽃덤불
   add(P.blanket(), 12.6, 43.6); add(P.stump(), 14.6, 42.4, { col: [-6, -4, 6, 0] }); add(P.lanternGround(), 14.6, 41.7);
   /* 8) 마을 광장 */
   const fountain = add(P.fountain(0), 52, 46.4, { col: [-26, -14, 26, 0], kind: 'fountain', frames: [P.fountain(0), P.fountain(1)] });
@@ -388,7 +395,7 @@ export function buildWorld() {
     const hs = world.objects.find(o => o.kind === 'house');
     if (hs) for (let i = 0; i < 12; i++) world.xmas.push({ x: hs.x - 44 + i * 8, y: hs.y - 44 + Math.abs(i - 5.5) * .6, ph: i * .7, c: ['#ff4f6a', '#ffd23f', '#6aa8ff', '#7be07b'][i % 4] });
   }
-  softWorld(world); // 배경은 부드러운 일러스트 느낌으로 (위치·충돌은 그대로)
+  softWorld(world, [{ x: 4 * TS, y: 34 * TS, w: 29 * TS, h: 28 * TS }]); // 정원 구역은 흐림 처리에서 제외
   world.objects.sort((a, b) => a.sy - b.sy);
   world.spawn = { x: T(17.5), y: T(51.4) };
   return world;
