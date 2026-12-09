@@ -1,7 +1,6 @@
 // 광산: 동굴 방 하나(1층). 같은 엔진으로 그리는 "작은 월드"를 만든다. 광물·광맥 정의와 그림도 여기에 모아 둔다.
 import { Pix, rng } from './pixel.js';
 import { TS, WW, WH, GW, GH } from './world.js';
-import { softWorld, softSprite } from './paint.js';
 
 // 광물 9종 (price: 상점 판매가). rarity 0 일반 / 1 보통 / 2 희귀 / 3 전설
 export const MINERALS = {
@@ -53,7 +52,7 @@ export function nodeSprite(kind, depleted) {
     const rock = '#7b756c', rockD = '#5a544d', rockL = '#a39c91';
     if (depleted) {
       p.ell(W / 2, H - 6, big ? 15 : 9, big ? 5 : 3.4, '#4a443d'); for (const [x, y, r] of [[-5, -7, 3], [3, -6, 2.4], [8, -5, 1.8], [-1, -5, 1.6]]) p.disc(W / 2 + x * (big ? 1.6 : 1), H + y * (big ? 1.2 : 1) + (big ? -2 : 0), r * (big ? 1.4 : 1), '#8b8379');
-      p.bevel(.14, .2).outline(.6); return softSprite(p.done(W / 2, H - 2));
+      p.bevel(.14, .2).outline(.6); return p.done(W / 2, H - 2);
     }
     p.ell(W / 2, H - 5, W * .42, H * .2, '#2f2a25');
     p.poly(big ? [[4, 32], [2, 20], [9, 8], [22, 3], [37, 7], [44, 20], [42, 33], [22, 37]] : [[3, 21], [2, 13], [8, 5], [15, 3], [23, 6], [26, 14], [25, 21], [14, 24]], rock);
@@ -67,7 +66,7 @@ export function nodeSprite(kind, depleted) {
       cr(8, 17, 11, 6); cr(14, 18, 14, 7); cr(19, 17, 9, 5);
       if (kind === 'star') { p.set(5, 6, '#fff'); p.set(22, 8, '#fff'); p.set(14, 2, '#fff'); }
     } else { p.line(14, 12, 18, 22, rockD); p.line(30, 14, 27, 24, rockD); p.ell(20, 12, 5, 2.4, rockL); }
-    p.bevel(.14, .2).outline(.6); return softSprite(p.done(W / 2, H - 3));
+    p.bevel(.14, .2).outline(.6); return p.done(W / 2, H - 3);
   });
 }
 const post = () => memo('post', () => { const p = new Pix(36, 52); p.rect(5, 6, 5, 44, '#7a4a2a'); p.rect(26, 6, 5, 44, '#7a4a2a'); p.rect(5, 6, 1, 44, '#a8703c'); p.rect(26, 6, 1, 44, '#a8703c'); p.rect(1, 3, 34, 6, '#8a5230'); p.rect(1, 3, 34, 1, '#b8803f'); p.rect(14, 9, 8, 3, '#5a3a1e'); p.bevel(.12, .2).outline(.6); return p.done(18, 50); });
@@ -146,7 +145,6 @@ export function buildMine() {
   world.colGrid = new Map();
   world.cols.forEach((c, i) => { for (let ty = Math.floor(c.y0 / TS); ty <= Math.floor(c.y1 / TS); ty++) for (let tx = Math.floor(c.x0 / TS); tx <= Math.floor(c.x1 / TS); tx++) { const k = ty * WW + tx; if (!world.colGrid.has(k)) world.colGrid.set(k, []); world.colGrid.get(k).push(i); } });
   world.pathMask = new Uint8Array(WW * WH);
-  softWorld(world);
   world.objects.sort((a, b) => a.sy - b.sy);
   world.spawn = { ...MINE_SPAWN };
   world.roomPx = { x0: (R.x0 - 1) * TS, x1: (R.x1 + 1) * TS, y0: (R.wallTop + 1) * TS, y1: (R.y1 + 3) * TS };

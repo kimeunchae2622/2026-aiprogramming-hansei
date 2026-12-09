@@ -2,7 +2,6 @@
 import { Pix, rng } from './pixel.js';
 import * as P from './props.js';
 import { TS, WW, WH, GW, GH } from './world.js';
-import { softWorld } from './paint.js';
 
 export const ROOM = { x0: 41, x1: 55, wallY: 25, y0: 28, y1: 35 }; // 타일 (바닥은 x0..x1-1, y0..y1-1)
 const T = v => Math.round(v * TS);
@@ -48,7 +47,6 @@ export function buildInterior() {
   world.colGrid = new Map();
   world.cols.forEach((c, i) => { for (let ty = Math.floor(c.y0 / TS); ty <= Math.floor(c.y1 / TS); ty++) for (let tx = Math.floor(c.x0 / TS); tx <= Math.floor(c.x1 / TS); tx++) { const k = ty * WW + tx; if (!world.colGrid.has(k)) world.colGrid.set(k, []); world.colGrid.get(k).push(i); } });
   world.pathMask = new Uint8Array(WW * WH);
-  softWorld(world);
   world.objects.sort((a, b) => a.sy - b.sy);
   world.spawn = { x: DOOR_IN.x, y: DOOR_IN.y };
   world.roomPx = ROOM_PX;

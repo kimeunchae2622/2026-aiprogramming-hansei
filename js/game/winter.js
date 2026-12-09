@@ -31,7 +31,7 @@ export function winterSprite(spr, kind) {
 }
 export function winterizeWorld(world) {
   winterGround(world.ground);
-  for (const o of world.objects) { if (o.spr.custom) continue; winterSprite(o.spr, o.kind); if (o.frames) for (const f of o.frames) winterSprite(f, o.kind); }
+  for (const o of world.objects) { winterSprite(o.spr, o.kind); if (o.frames) for (const f of o.frames) winterSprite(f, o.kind); }
   for (const s of world.spots) if (s.sprites) for (const sp of Object.values(s.sprites)) winterSprite(sp, 'spot');
 }
 
