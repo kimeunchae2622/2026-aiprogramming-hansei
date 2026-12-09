@@ -5,6 +5,7 @@ import { Pix, iconURL, rng } from './pixel.js';
 import * as P from './props.js';
 import { startAudio, stopAudio, setZone, setAudio, getAudio, sanitizeAudio, suspendAudio, resumeAudio, sfx } from './audio.js';
 import { WINTER, makeFlakes, stepFlakes } from './winter.js';
+import { softSprite } from './paint.js';
 import { buildInterior, ROOM_PX } from './interior.js';
 import { buildMine, MINERALS, RARITY, NODE_KINDS, nodeSprite, mineralIconSprite, pickIcon } from './mine.js';
 import { buildWorld, boxFree, zoneAt, TS, GW, GH, GARDEN, FARM } from './world.js';
@@ -59,7 +60,7 @@ const cropSprite = (id, st) => memoC(id + st, () => {
     p.rect(9, 10, 2, 10, L1); p.poly([[9, 17], [2, 11], [8, 14]], L2); p.poly([[10, 16], [17, 10], [11, 13]], L2); p.poly([[9, 12], [4, 6], [9, 9]], L1); p.poly([[10, 11], [15, 5], [10, 9]], L1);
     if (st === 3) { const r = c.big ? 4.6 : 3.4; p.disc(9.5, 12.5, r, c.col); p.disc(8.2, 11.2, r * .38, mix2(c.col, .55)); p.set(9, 7 + (c.big ? 3 : 4), '#4fa845'); }
   }
-  p.bevel(.14, .2).outline(.55); return p.done(9, 21);
+  p.bevel(.14, .2).outline(.55); return softSprite(p.done(9, 21));
 });
 const cropIcon = id => iconURL(cropSprite(id, 3), 3);
 function sanitizeFarm(f) {
@@ -747,6 +748,14 @@ function drawSpr(g, spr, x, y, scale = 1, flip = false) {
   if (!flip) g.drawImage(spr.cv, dx, dy, w, hh);
   else { g.save(); g.translate(dx + w, dy); g.scale(-1, 1); g.drawImage(spr.cv, 0, 0, w, hh); g.restore(); }
 }
+const BIG_KINDS = { tree: 1, house: 1, shop: 1, mine: 1, windmill: 1, fountain: 1, xmas: 1 };
+// 큰 물체 밑에 부드러운 그림자 (위치 정보는 그대로, 보이기만)
+function softShadow(g, o) {
+  const w = Math.min(60, o.spr.w * .42), h = Math.max(4, w * .26);
+  const gr = g.createRadialGradient(o.x + w * .18, o.y - 1, 0, o.x + w * .18, o.y - 1, w);
+  gr.addColorStop(0, 'rgba(40,36,70,.30)'); gr.addColorStop(1, 'rgba(40,36,70,0)');
+  g.save(); g.translate(0, o.y - 1); g.scale(1, h / w); g.translate(0, -(o.y - 1)); g.fillStyle = gr; g.beginPath(); g.arc(o.x + w * .18, o.y - 1, w, 0, 7); g.fill(); g.restore();
+}
 const shadow = (g, x, y, w = 7) => { g.fillStyle = 'rgba(28,48,18,.28)'; g.fillRect(Math.round(x - w), Math.round(y - 2), w * 2, 2); g.fillRect(Math.round(x - w + 2), Math.round(y - 3), w * 2 - 4, 1); g.fillRect(Math.round(x - w + 2), Math.round(y), w * 2 - 4, 1); };
 
 function nightAmount() {
@@ -762,7 +771,9 @@ function render() {
   const ox = Math.round(cam.x * sc), oy = Math.round(cam.y * sc), cx = ox / sc, cy = oy / sc; // 카메라는 장치 픽셀 단위로만 반올림
   g.setTransform(sc, 0, 0, sc, -ox, -oy);
   const gx = Math.floor(cx), gy = Math.floor(cy);
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   g.drawImage(world.ground, gx, gy, vw + 2, vh + 2, gx, gy, vw + 2, vh + 2);
+  g.imageSmoothingEnabled = false;
   // 물 반짝임
   g.fillStyle = '#ffffff';
   for (const [x, y, ph] of world.waterPts) { if (x < cx - 4 || x > cx + vw + 4 || y < cy - 4 || y > cy + vh + 4) continue; const a = Math.sin(G.t * 1.6 + ph); if (a > .72) { g.globalAlpha = (a - .72) * 3; g.fillRect(x, y, 3, 1); g.fillRect(x + 1, y - 1, 1, 1); } }
@@ -771,19 +782,20 @@ function render() {
   // 깊이 정렬
   const list = [];
   for (const o of world.objects) { const sp = o.spr; if (o.x + sp.w < cx - 8 || o.x - sp.w > cx + vw + 8 || o.y - sp.h > cy + vh + 8 || o.y + 8 < cy) continue; const hide = (o.kind === 'tree' || o.kind === 'house' || o.kind === 'shop' || o.kind === 'mine' || o.kind === 'windmill') && G.player.y < o.y && G.player.y > o.y - sp.h * .9 && Math.abs(G.player.x - o.x) < sp.w * .46; // 뒤에 서면 반투명
-    list.push({ sy: o.sy, f: () => { const frame = o.frames ? o.frames[((Math.floor(G.t * 2) % o.frames.length) + o.frames.length) % o.frames.length] : sp; if (hide) g.globalAlpha = .5; drawSpr(g, frame, o.x, o.y); g.globalAlpha = 1; } }); }
-  for (const s of world.spots) { if (s.x < cx - 20 || s.x > cx + vw + 20 || s.y < cy - 10 || s.y > cy + vh + 30) continue; const act = spotActive(s), spr = act ? s.sprites.full : s.sprites.empty; list.push({ sy: s.y, f: () => { drawSpr(g, spr, s.x, s.y); if (act) { const a = (Math.sin(G.t * 3 + s.x) + 1) / 2; if (a > .5) drawSpr(g, sparkSpr(), s.x + 8, s.y - 18 - a * 2); } } }); }
-  if (!G.indoor) for (const f of G.save.placed) { const def = FURN[f.type], spr = def.spr(), x = (f.tx + def.w / 2) * TS, y = (f.ty + 1) * TS - 2; list.push({ sy: def.flat ? f.ty * TS - 1 : y, f: () => drawSpr(g, spr, x, y) }); }
+    list.push({ sy: o.sy, f: () => { g.imageSmoothingEnabled = true; if (BIG_KINDS[o.kind]) softShadow(g, o); const frame = o.frames ? o.frames[((Math.floor(G.t * 2) % o.frames.length) + o.frames.length) % o.frames.length] : sp; if (hide) g.globalAlpha = .5; drawSpr(g, frame, o.x, o.y); g.globalAlpha = 1; g.imageSmoothingEnabled = false; } }); }
+  for (const s of world.spots) { if (s.x < cx - 20 || s.x > cx + vw + 20 || s.y < cy - 10 || s.y > cy + vh + 30) continue; const act = spotActive(s), spr = act ? s.sprites.full : s.sprites.empty; list.push({ sy: s.y, f: () => { g.imageSmoothingEnabled = true; drawSpr(g, spr, s.x, s.y); if (act) { const a = (Math.sin(G.t * 3 + s.x) + 1) / 2; if (a > .5) drawSpr(g, sparkSpr(), s.x + 8, s.y - 18 - a * 2); } } }); }
+  if (!G.indoor) for (const f of G.save.placed) { const def = FURN[f.type], spr = def.spr(), x = (f.tx + def.w / 2) * TS, y = (f.ty + 1) * TS - 2; list.push({ sy: def.flat ? f.ty * TS - 1 : y, f: () => { g.imageSmoothingEnabled = true; drawSpr(g, spr, x, y); } }); }
   if (G.indoor && G.area === 'mine') for (const nd of world.nodes) {
     if (nd.x < cx - 30 || nd.x > cx + vw + 30 || nd.y < cy - 10 || nd.y > cy + vh + 50) continue;
     const act = nodeActive(nd), spr = nodeSprite(nd.kind, !act), mining = G.mining && G.mining.n === nd;
     list.push({ sy: nd.y, f: () => {
+      g.imageSmoothingEnabled = true;
       drawSpr(g, spr, nd.x + (nd.shake ? Math.round(Math.sin(G.t * 60) * 1.2) : 0), nd.y);
       if (act && nd.prog > 0) { const w = 24, f = Math.min(1, nd.prog / needPts(nd)); g.fillStyle = 'rgba(30,20,10,.75)'; g.fillRect(Math.round(nd.x - w / 2) - 1, Math.round(nd.y - spr.h - 3), w + 2, 5); g.fillStyle = mining ? '#ffd24a' : '#c9a063'; g.fillRect(Math.round(nd.x - w / 2), Math.round(nd.y - spr.h - 2), Math.round(w * f), 3); }
     } });
   }
   const pl = G.player;
-  list.push({ sy: pl.y + 0.1, f: () => { if (G.mining) { const sw = Math.sin(G.mining.swing / .35 * Math.PI), dx = G.mining.n.x < pl.x ? -1 : 1; g.save(); g.translate(Math.round(pl.x + dx * 7), Math.round(pl.y - 22)); g.rotate(dx * (-0.9 + sw * 1.6)); drawSpr(g, pickIcon(), 0, 0, .7, dx < 0); g.restore();
+  list.push({ sy: pl.y + 0.1, f: () => { g.imageSmoothingEnabled = false; if (G.mining) { const sw = Math.sin(G.mining.swing / .35 * Math.PI), dx = G.mining.n.x < pl.x ? -1 : 1; g.save(); g.translate(Math.round(pl.x + dx * 7), Math.round(pl.y - 22)); g.rotate(dx * (-0.9 + sw * 1.6)); drawSpr(g, pickIcon(), 0, 0, .7, dx < 0); g.restore();
     const m = G.mining, bw = 56, bx = Math.round(pl.x - bw / 2), by = Math.round(pl.y - 50), zc = bx + m.zone * bw, pos = bx + markerPos(m) * bw;
     g.fillStyle = 'rgba(30,20,10,.85)'; g.fillRect(bx - 2, by - 2, bw + 4, 10);
     g.fillStyle = '#5a4a3a'; g.fillRect(bx, by, bw, 6);
@@ -791,8 +803,8 @@ function render() {
     g.fillStyle = '#58d36b'; g.fillRect(Math.round(zc - .07 * bw), by, Math.round(.14 * bw), 6);
     g.fillStyle = m.cool > 0 ? '#c9a063' : '#ffffff'; g.fillRect(Math.round(pos) - 1, by - 3, 3, 12);
   } } });
-  list.push({ sy: pl.y, f: () => { const fr = pl.moving ? [1, 0, 2, 0][Math.floor(pl.t / .13) % 4] : 0; const br = pl.moving ? 0 : (Math.sin(G.t * 2.3) > .55 ? -1 : 0); shadow(g, pl.x, pl.y, 8); drawSpr(g, playerFrame(pl.dir, fr, G.save.look), pl.x, pl.y + br, CHAR_SCALE, pl.dir === 'right'); } });
-  for (const pet of G.pets) list.push({ sy: pet.y, f: () => { const pose = pet.state === 'rest' ? 'rest' : pet.state === 'happy' ? 'happy' : pet.moving ? (Math.floor(pet.anim / .18) % 2 ? 'walk1' : 'walk2') : 'stand'; const d = pet.state === 'rest' ? (pet.dir === 'right' ? 'right' : 'left') : pet.dir; shadow(g, pet.x, pet.y, pet.state === 'rest' ? 10 : 8); const bounce = pet.state === 'happy' ? -Math.abs(Math.sin(pet.anim * 9)) * 3 : (!pet.moving && pet.state !== 'rest' && Math.sin(G.t * 2.6 + pet.speed) > .5 ? -1 : 0); drawSpr(g, petFrame(pet.look, d, pose), pet.x, pet.y + bounce, CHAR_SCALE, d === 'right'); } });
+  list.push({ sy: pl.y, f: () => { g.imageSmoothingEnabled = false; const fr = pl.moving ? [1, 0, 2, 0][Math.floor(pl.t / .13) % 4] : 0; const br = pl.moving ? 0 : (Math.sin(G.t * 2.3) > .55 ? -1 : 0); shadow(g, pl.x, pl.y, 8); drawSpr(g, playerFrame(pl.dir, fr, G.save.look), pl.x, pl.y + br, CHAR_SCALE, pl.dir === 'right'); } });
+  for (const pet of G.pets) list.push({ sy: pet.y, f: () => { g.imageSmoothingEnabled = false; const pose = pet.state === 'rest' ? 'rest' : pet.state === 'happy' ? 'happy' : pet.moving ? (Math.floor(pet.anim / .18) % 2 ? 'walk1' : 'walk2') : 'stand'; const d = pet.state === 'rest' ? (pet.dir === 'right' ? 'right' : 'left') : pet.dir; shadow(g, pet.x, pet.y, pet.state === 'rest' ? 10 : 8); const bounce = pet.state === 'happy' ? -Math.abs(Math.sin(pet.anim * 9)) * 3 : (!pet.moving && pet.state !== 'rest' && Math.sin(G.t * 2.6 + pet.speed) > .5 ? -1 : 0); drawSpr(g, petFrame(pet.look, d, pose), pet.x, pet.y + bounce, CHAR_SCALE, d === 'right'); } });
   list.sort((a, b) => a.sy - b.sy);
   for (const it of list) it.f();
   // 놓기 미리보기

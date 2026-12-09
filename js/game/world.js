@@ -3,6 +3,7 @@
 import { Pix, rng, rgb, mix, darken, lighten } from './pixel.js';
 import * as PP from './props.js';
 import { WINTER, winterizeWorld } from './winter.js';
+import { softWorld } from './paint.js';
 
 // 같은 인자로 부르면 같은 그림을 돌려준다 (나무 수백 그루를 매번 새로 그리지 않도록)
 const spriteCache = new Map();
@@ -387,6 +388,7 @@ export function buildWorld() {
     const hs = world.objects.find(o => o.kind === 'house');
     if (hs) for (let i = 0; i < 12; i++) world.xmas.push({ x: hs.x - 44 + i * 8, y: hs.y - 44 + Math.abs(i - 5.5) * .6, ph: i * .7, c: ['#ff4f6a', '#ffd23f', '#6aa8ff', '#7be07b'][i % 4] });
   }
+  softWorld(world); // 배경은 부드러운 일러스트 느낌으로 (위치·충돌은 그대로)
   world.objects.sort((a, b) => a.sy - b.sy);
   world.spawn = { x: T(17.5), y: T(51.4) };
   return world;
