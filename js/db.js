@@ -58,6 +58,18 @@ export async function put(store, obj) {
   });
 }
 
+// 지정한 저장소의 내용을 한 번에(전부 성공하거나 전부 취소) 비운다. 다른 저장소는 건드리지 않는다
+export async function clearStores(stores) {
+  const db = await open();
+  const tx = db.transaction(stores, 'readwrite');
+  for (const s of stores) tx.objectStore(s).clear();
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('aborted'));
+  });
+}
+
 export async function remove(store, id) {
   const db = await open();
   const tx = db.transaction(store, 'readwrite');

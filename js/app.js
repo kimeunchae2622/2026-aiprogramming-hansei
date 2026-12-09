@@ -787,7 +787,21 @@ function renderMore() {
         },
       }, ic('download', { size: 20 }), '백업 파일 저장'),
       h('button', { class: 'btn soft block', onclick: () => restoreInput.click() }, ic('upload', { size: 20 }), '백업에서 복원'),
-      restoreInput));
+      restoreInput),
+    h('section', { class: 'card' },
+      h('h2', { class: 'section-title' }, ic('trash-2', { size: 22 }), '추억·일정 초기화'),
+      h('p', { class: 'muted' }, '올린 추억(글·사진)과 달력 일정을 모두 지워요. 반려동물 프로필과 별빛 꼬리 마을은 그대로예요. 지우기 전에 백업 파일을 저장해 두면 나중에 복원할 수 있어요.'),
+      h('button', { class: 'btn soft block danger-text', onclick: resetMemories }, ic('trash-2', { size: 20 }), '추억·일정 모두 지우기')));
+}
+async function resetMemories() {
+  const np = state.posts.length, ne = state.events.length;
+  if (!np && !ne) { toast('지울 추억이나 일정이 없어요'); return; }
+  const ok1 = await confirmBox({ title: '추억과 일정을 모두 지울까요?', message: `추억 ${np}개와 일정 ${ne}개가 사라지고 되돌릴 수 없어요. 먼저 '백업 파일 저장'을 해 두면 복원할 수 있어요.`, ok: '계속', cancel: '취소', danger: true });
+  if (!ok1) return;
+  const ok2 = await confirmBox({ title: '정말 모두 지울까요?', message: '마지막 확인이에요. 지운 추억과 일정은 백업이 없으면 되찾을 수 없어요.', ok: '모두 지우기', cancel: '그만두기', danger: true });
+  if (!ok2) return;
+  try { await db.clearStores(['posts', 'events']); state.shown = PAGE_SIZE; await reload(); toast('추억과 일정을 모두 지웠어요'); }
+  catch (err) { toast(friendlyError(err)); }
 }
 
 /* ---------- 전체 그리기 ---------- */
