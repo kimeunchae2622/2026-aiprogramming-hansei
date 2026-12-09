@@ -600,7 +600,7 @@ async function enterMine() {
 }
 /* ---- 채굴: 버튼 한 번으로 시작해 계속 캐고, 움직이면 멈춘다. 다 캐면 한 번만 보상 ---- */
 // 타이밍 채굴: 막대의 표시가 움직이고, 초록(완벽 +2)/노랑(좋아요 +1) 칸에서 버튼을 누르면 캐는 힘이 쌓인다. 틀리면 +0(쉬었다가 다시).
-const PERIOD = { stone: 1.25, copper: 1.2, iron: 1.15, quartz: 1.1, amber: 1.05, emerald: 1, ruby: .95, amethyst: .9, star: .8, boulder: 1.1 };
+const PERIOD = { stone: 2.1, copper: 2, iron: 1.9, quartz: 1.8, amber: 1.75, emerald: 1.65, ruby: 1.6, amethyst: 1.5, star: 1.3, boulder: 1.8 }; // 값이 클수록 느림
 const needPts = n => Math.max(2, Math.ceil(n.secs / 6));
 const triWave = x => { const f = x - Math.floor(x); return f < .5 ? f * 2 : 2 - f * 2; };
 const newZone = () => .2 + Math.random() * .6; // 초록 칸 가운데 위치(0~1)

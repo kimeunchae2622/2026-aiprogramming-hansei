@@ -123,14 +123,18 @@ export function buildMine() {
 
   // 광맥 놓기: 서로 3칸 이상, 출구 근처와 가장자리는 비움
   const placed = [], free = (tx, ty, big) => { for (let dy = -1; dy <= (big ? 2 : 1); dy++) for (let dx = -1; dx <= (big ? 2 : 1); dx++) if (!isFloor(tx + dx, ty + dy)) return false; return true; };
-  const order = ['boulder', 'star', 'amethyst', 'ruby', 'emerald', 'amber', 'quartz', 'iron', 'copper', 'stone'];
+  // 입구(0)에서 안쪽(1)으로 갈수록 값비싼 광물: 종류별로 나올 수 있는 깊이 범위
+  const DEPTH = { stone: [0, .5], copper: [0, .55], iron: [.2, .65], quartz: [.3, .62], amber: [.5, .85], emerald: [.6, .95], ruby: [.7, 1], amethyst: [.75, 1], star: [.88, 1], boulder: [.15, .9] };
+  const order = ['star', 'amethyst', 'ruby', 'emerald', 'amber', 'stone', 'copper', 'boulder', 'iron', 'quartz']; // 좁은 깊은 구역의 귀한 광물부터 자리를 잡는다
   let idn = 0;
   for (const kind of order) {
     const def = NODE_KINDS[kind], big = kind === 'boulder';
     for (let k = 0; k < def.n; k++) {
       for (let tries = 0; tries < 400; tries++) {
-        const tx = big ? 56 + Math.floor(r() * 13) : R.x0 + 3 + Math.floor(r() * (R.x1 - R.x0 - 6)), ty = R.y0 + 2 + Math.floor(r() * (R.y1 - R.y0 - 5));
+        const tx = big ? 52 + Math.floor(r() * 17) : R.x0 + 3 + Math.floor(r() * (R.x1 - R.x0 - 6)), ty = R.y0 + 2 + Math.floor(r() * (R.y1 - R.y0 - 5));
         if (!free(tx, ty, big)) continue;
+        const dep = Math.min(1, Math.hypot(tx - EX, ty - R.y1) / 34), [lo, hi] = DEPTH[kind]; // 입구에서 멀수록 깊은 곳
+        const mg = tries < 250 ? 0 : tries < 330 ? .08 : .2; if (dep < lo - mg || dep > hi + mg) continue;
         if (tx >= EX - 5 && tx <= EX + 5 && ty >= 41 && !big) continue;           // 출구 앞
         if (tx >= EX - 5 && tx <= EX + 6 && ty >= 40 && big) continue;
         if (placed.some(q => Math.hypot(q[0] - tx, q[1] - ty) < (big || q[2] ? 3.2 : 2.3))) continue;
