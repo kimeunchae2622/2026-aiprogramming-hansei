@@ -3,7 +3,7 @@ import * as db from '../db.js';
 import { h } from '../util.js';
 import { Pix, iconURL, rng } from './pixel.js';
 import * as P from './props.js';
-import { setAudioGuard, startAudio, stopAudio, setZone, setAudio, getAudio, sanitizeAudio, suspendAudio, resumeAudio, sfx } from './audio.js';
+import { startAudio, stopAudio, setZone, setAudio, getAudio, sanitizeAudio, suspendAudio, resumeAudio, sfx } from './audio.js';
 import { WINTER, makeFlakes, stepFlakes } from './winter.js';
 import { buildInterior, ROOM_PX } from './interior.js';
 import { buildMine, MINERALS, RARITY, NODE_KINDS, nodeSprite, mineralIconSprite, pickIcon } from './mine.js';
@@ -222,11 +222,11 @@ export async function openVillage(ctx) {
   window.addEventListener('resize', resize); window.addEventListener('orientationchange', resize);
   document.addEventListener('keydown', onKey); document.addEventListener('keyup', onKey);
   document.addEventListener('visibilitychange', onVis);
-  window.addEventListener('pagehide', persist); window.addEventListener('pagehide', suspendAudio);
+  window.addEventListener('pagehide', persist);
   try { history.pushState({ village: 1 }, ''); pushed = true; } catch { pushed = false; }
   popHandler = () => { if (!G || !pushed) return; if (G.modal) { G.modal.close(); try { history.pushState({ village: 1 }, ''); } catch { /* 무시 */ } return; } pushed = false; closeNow(); }; // 뒤로 가기: 열린 창부터 닫는다
   window.addEventListener('popstate', popHandler);
-  resize(); setAudioGuard(() => !!G && !G.closing); startAudio(G.save.audio);
+  resize(); startAudio(G.save.audio);
   G.last = 0; G.raf = requestAnimationFrame(frame);
   // 오랜만에 오면 반려동물이 반갑게 다가온다 (배고픔·호감도 하락 같은 벌은 전혀 없음)
   if (G.save.lastVisit && Date.now() - G.save.lastVisit > 6 * 3600000) {
@@ -249,12 +249,11 @@ export async function closeVillage() {
 async function closeNow() {
   if (!G || G.closing) return;
   G.closing = true;
-  stopAudio(); // 나가기를 누른 즉시 소리부터 끈다 (저장이 오래 걸려도 계속 들리지 않게)
   cancelAnimationFrame(G.raf);
   await persist();
   window.removeEventListener('resize', resize); window.removeEventListener('orientationchange', resize);
   document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKey);
-  document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', persist); window.removeEventListener('pagehide', suspendAudio);
+  document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', persist);
   window.removeEventListener('popstate', popHandler); pushed = false;
   stopAudio(); G.root.remove();
   const ctx = G.ctx;
@@ -916,10 +915,7 @@ function buildUI() {
   const bagBtn = h('button', { class: 'vg-panel vg-round', 'aria-label': '가방', onclick: () => openBag() }, h('img', { src: pxIcon('bag'), alt: '' }));
   const gearBtn = h('button', { class: 'vg-panel vg-round', 'aria-label': '설정', onclick: () => openSettings() }, h('img', { src: pxIcon('gear'), alt: '' }));
   const mapBtn = h('button', { class: 'vg-panel vg-round', 'aria-label': '전체 지도', onclick: () => openMap() }, h('img', { src: pxIcon('map'), alt: '' }));
-  const musicBtn = h('button', { class: 'vg-panel vg-round vg-music', 'aria-label': '배경음악 켜기/끄기' }, getAudio().music ? '🎵' : '🔇');
-  musicBtn.addEventListener('click', () => { const on = !getAudio().music; setAudio({ music: on }); G.save.audio = { ...getAudio() }; G.dirty = true; musicBtn.textContent = on ? '🎵' : '🔇'; toast(on ? '배경음악을 켰어요' : '배경음악을 껐어요'); });
-  G.musicBtn = musicBtn;
-  const tr = h('div', { class: 'vg-tr' }, coin, musicBtn, mapBtn, bagBtn, gearBtn);
+  const tr = h('div', { class: 'vg-tr' }, coin, mapBtn, bagBtn, gearBtn);
   G.actImg = h('img', { src: pxIcon('paw'), alt: '' }); G.actLabel = h('span', { class: 'vg-act-label' });
   G.actBtn = h('button', { class: 'vg-act', 'aria-label': '행동', onclick: () => doMain() }, G.actImg);
   G.actWrap = h('div', { class: 'vg-act-wrap' }, G.actLabel, G.actBtn);
@@ -1043,7 +1039,7 @@ function openBag() {
 }
 function audioRows() {
   const A = getAudio(), save = () => { G.save.audio = { ...getAudio() }; G.dirty = true; };
-  const tog = (key, on, off) => { const b = h('button', { class: 'vg-btn', onclick: () => { setAudio({ [key]: !getAudio()[key] }); if (key === 'music' && G.musicBtn) G.musicBtn.textContent = getAudio().music ? '🎵' : '🔇'; b.textContent = getAudio()[key] ? on : off; save(); sfx('tap'); } }, A[key] ? on : off); return b; };
+  const tog = (key, on, off) => { const b = h('button', { class: 'vg-btn', onclick: () => { setAudio({ [key]: !getAudio()[key] }); b.textContent = getAudio()[key] ? on : off; save(); sfx('tap'); } }, A[key] ? on : off); return b; };
   const rng = (key, label) => h('label', { class: 'vg-lab' }, label, h('input', { type: 'range', min: 0, max: 100, value: Math.round(A[key] * 100), 'aria-label': label, oninput: e => { setAudio({ [key]: e.target.value / 100 }); save(); }, onchange: () => sfx('tap') }));
   return h('div', { class: 'vg-info' }, tog('music', '🎵 배경음악 켜짐', '🔇 배경음악 꺼짐'), rng('vol', '음악 크기'), tog('sfx', '🔔 효과음 켜짐', '🔕 효과음 꺼짐'), rng('sfxVol', '효과음 크기'));
 }

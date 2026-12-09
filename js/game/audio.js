@@ -55,21 +55,10 @@ function applyLevels() { if (!ctx) return; const t = ctx.currentTime; musicBus.g
 export function startAudio(save) { S = sanitizeAudio(save); if (!ensure()) return; applyLevels(); if (ctx.state === 'suspended') ctx.resume().catch(() => {}); running = true; if (S.music) kick(); }
 export function resumeAudio() { if (ctx && running && ctx.state === 'suspended') ctx.resume().catch(() => {}); }
 export function suspendAudio() { if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); }
-// 소리를 즉시·완전히 끈다: 출력 연결을 끊고 멈춘 뒤 닫는다 (페이드나 지연 없이)
 export function stopAudio() {
-  running = false; clearInterval(timer); timer = 0; cur = null;
-  if (ctx) {
-    const c = ctx, m = master; ctx = null; master = musicBus = sfxBus = verb = null;
-    try { m.gain.cancelScheduledValues(0); m.gain.value = 0; m.disconnect(); } catch (e) { /* 무시 */ }
-    try { c.suspend().catch(() => {}); } catch (e) { /* 무시 */ }
-    try { c.close().catch(() => {}); } catch (e) { /* 무시 */ }
-  }
+  running = false; clearInterval(timer); timer = 0; fadeOutCurrent(); cur = null;
+  if (ctx) { const c = ctx; ctx = null; master = musicBus = sfxBus = verb = null; setTimeout(() => c.close().catch(() => {}), 900); }
 }
-// 안전장치: 마을이 열려 있지 않은데 소리 장치가 살아 있으면 2초 안에 끈다. 화면을 떠날 때도 멈춘다
-let guard = null;
-export function setAudioGuard(fn) { guard = fn; }
-setInterval(() => { if (ctx && guard && !guard()) stopAudio(); }, 2000);
-window.addEventListener('pagehide', () => { if (ctx) suspendAudio(); });
 export function setZone(zoneId) { wantZone = ZONE_TRACK[zoneId] || 'village'; if (ctx && S.music && running) kick(); }
 
 function kick() {
