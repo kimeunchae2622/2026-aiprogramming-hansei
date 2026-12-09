@@ -791,7 +791,8 @@ function renderMore() {
     h('section', { class: 'card' },
       h('h2', { class: 'section-title' }, ic('trash-2', { size: 22 }), '추억·일정 초기화'),
       h('p', { class: 'muted' }, '올린 추억(글·사진)과 달력 일정을 모두 지워요. 반려동물 프로필과 별빛 꼬리 마을은 그대로예요. 지우기 전에 백업 파일을 저장해 두면 나중에 복원할 수 있어요.'),
-      h('button', { class: 'btn soft block danger-text', onclick: resetMemories }, ic('trash-2', { size: 20 }), '추억·일정 모두 지우기')));
+      h('button', { class: 'btn soft block danger-text', onclick: resetMemories }, ic('trash-2', { size: 20 }), '추억·일정 모두 지우기')),
+    h('p', { class: 'muted app-version' }, `앱 버전 ${APP_VERSION}`));
 }
 async function resetMemories() {
   const np = state.posts.length, ne = state.events.length;
@@ -1062,6 +1063,14 @@ async function start() {
 }
 
 start();
+const APP_VERSION = 'v35';
 if ('serviceWorker' in navigator) {
+  // 새 버전이 설치되면 열려 있는 앱도 바로 새 화면으로 (작성 중인 창이나 마을을 하는 중이면 방해하지 않고 안내만)
+  const hadController = !!navigator.serviceWorker.controller; let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloaded) return;
+    if (overlayStack.length || document.querySelector('.vg-root')) { toast('새 버전이 있어요. 앱을 다시 열면 적용돼요'); return; }
+    reloaded = true; location.reload();
+  });
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
