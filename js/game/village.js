@@ -1051,7 +1051,25 @@ function openSettings() {
     h('button', { class: 'vg-btn', onclick: () => { const v = input.value.trim().slice(0, 10); if (!v) { toast('이름을 입력해 주세요'); return; } G.save.name = v; G.dirty = true; paintHud(); toast('이름을 저장했어요'); G.modal && G.modal.close(); } }, '이름 저장'),
     h('button', { class: 'vg-btn', onclick: () => { G.modal && G.modal.close(); openCreator(true); } }, '캐릭터·반려동물 외모 바꾸기'),
     h('button', { class: 'vg-btn', onclick: () => { G.modal && G.modal.close(); showHelp(); } }, '도움말'),
-    h('button', { class: 'vg-btn danger', onclick: () => closeVillage() }, '마을에서 나가기')));
+    h('button', { class: 'vg-btn danger', onclick: () => closeVillage() }, '마을에서 나가기'),
+    h('button', { class: 'vg-btn', onclick: () => { G.modal && G.modal.close(); confirmReset(); } }, '마을·캐릭터 처음부터 다시 시작')));
+}
+// 초기화: 마을 진행(캐릭터·외모·가방·농장·낚시·광물·가구·신발·코인 주머니)을 지우고 캐릭터 만들기부터 다시 시작한다.
+// 추억 게시물·반려동물 프로필·일정·사진은 건드리지 않는다.
+function confirmReset() {
+  modal('마을 초기화', h('div', { class: 'vg-info' },
+    h('p', {}, '마을과 캐릭터를 처음 상태로 되돌려요. 캐릭터 만들기부터 다시 시작해요.'),
+    h('p', {}, '지워지는 것: 캐릭터·외모, 가방, 농장, 물고기·광물, 가구·신발, 마을 코인.'),
+    h('p', {}, '그대로인 것: 추억 글·사진, 반려동물 프로필, 일정.'),
+    h('button', { class: 'vg-btn danger big', onclick: () => doReset() }, '네, 초기화할게요'),
+    h('button', { class: 'vg-btn big', onclick: () => G.modal && G.modal.close() }, '취소')));
+}
+async function doReset() {
+  const ctx = G.ctx;
+  await closeVillage(); // 지금 상태를 저장하고 닫는다
+  try { await db.put('game', { ...sanitizeSave(defaults()) }); } catch { ctx.toast('초기화에 실패했어요. 잠시 뒤 다시 시도해 주세요.'); return; }
+  ctx.toast('마을을 처음 상태로 되돌렸어요');
+  setTimeout(() => openVillage(ctx), 400); // 다시 들어가면 캐릭터 만들기부터
 }
 const pickIconURL = () => iconURL(pickIcon(), 3);
 const mineralIcon = id => iconURL(mineralIconSprite(id), 3);
